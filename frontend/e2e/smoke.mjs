@@ -117,10 +117,10 @@ async function run(contextOpts, label, full) {
     check(await nav.getByRole("link", { name: "Shift schedule" }).count() === 1 && await nav.getByRole("link", { name: "Products" }).count() === 0,
       `[${label}] Workforce module shows only workforce menus`);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/${label}_module_workforce.png` });
-    await page.getByRole("group", { name: "Switch module" }).getByRole("button", { name: "ERP" }).click();
+    await page.getByRole("group", { name: "Switch module" }).getByRole("button", { name: "Operations" }).click();
     await page.waitForURL(`${BASE}/inventory/stock`);
     check(await nav.getByRole("link", { name: "Products" }).count() === 1 && await nav.getByRole("link", { name: "Shift schedule" }).count() === 0,
-      `[${label}] ERP module returns to the last ERP page`);
+      `[${label}] Operations module returns to the last Operations page`);
 
     // Theme toggle
     await page.getByRole("button", { name: /Switch to (dark|light) theme/ }).click();

@@ -137,7 +137,7 @@ function useModules() {
 }
 
 const MODULE_META: Record<ModuleId, { label: string; icon: ReactNode }> = {
-  erp: { label: "ERP", icon: <Boxes /> },  // inventory, purchasing, production and dispatch
+  erp: { label: "Operations", icon: <Boxes /> },  // inventory, purchasing, production and dispatch
   workforce: { label: "Workforce", icon: <Users /> },
 };
 
@@ -149,7 +149,7 @@ function ModuleSwitcher({ active, available, onSwitch }: { active: ModuleId; ava
         <button key={m} type="button" onClick={() => onSwitch(m)} aria-pressed={active === m} aria-label={MODULE_META[m].label}
           className={cn("flex h-7 items-center gap-1.5 rounded-md px-2 text-[13px] font-medium transition-colors [&_svg]:size-4",
             active === m ? "bg-surface text-fg shadow-sm [&_svg]:text-accent" : "text-muted hover:text-fg")}>
-          {MODULE_META[m].icon}<span className={cn(m !== "erp" && "hidden sm:inline")}>{MODULE_META[m].label}</span>
+          {MODULE_META[m].icon}<span className="hidden sm:inline">{MODULE_META[m].label}</span>
         </button>
       ))}
     </div>
@@ -201,7 +201,7 @@ function Sidebar({ onNavigate, module, home }: { onNavigate?: () => void; module
         })}
       </nav>
       <div className="rounded-lg border border-line bg-surface-2/60 px-3 py-2.5 text-[11px] leading-relaxed text-muted">
-        <span className="font-medium text-fg-2">Your entire business. Within reach.</span><br />{module === "workforce" ? "Workforce · shifts, leave, overtime" : "ERP · inventory and purchasing"} · more departments coming
+        <span className="font-medium text-fg-2">Your entire business. Within reach.</span><br />{module === "workforce" ? "Workforce · shifts, leave, overtime" : "Operations · inventory, purchasing, production"} · more departments coming
       </div>
     </div>
   );
