@@ -19,6 +19,7 @@ from app.models import (
 )
 from app.modules.erp_core.attachments import save_upload, storage_dir
 from app.modules.workforce import attendance as att
+from app.modules.workforce import gate
 from app.modules.workforce import leave as lv
 from app.modules.workforce import marketplace as mk
 from app.modules.workforce import overtime as ot
@@ -638,6 +639,40 @@ def check_in(request: Request, db: DB, data: s.CheckIn | None = None, actor: Act
     scope = get_scope(db, actor)
     body = data or s.CheckIn()
     return run_idempotent(db, actor, request, body.model_dump(), lambda: att.record_out(db, att.check_in(db, actor, scope, body)))
+
+
+@router.get("/attendance/check-in/status")
+def check_in_status(db: DB, actor: Actor = Depends(require_permission("workforce.self"))) -> dict:
+    """What the phone screen needs: is the factory-area check on, and where the code will be emailed."""
+    return jsonable(gate.status(db, get_scope(db, actor)))
+
+
+@router.post("/attendance/check-in/start", status_code=201)
+def check_in_start(data: s.CheckIn, db: DB, actor: Actor = Depends(require_permission("workforce.self"))) -> dict:
+    """Step 1: check the phone is inside the factory area, then email a one-time code."""
+    return ok(db, gate.start(db, actor, get_scope(db, actor), data))
+
+
+@router.post("/attendance/check-in/verify", status_code=201)
+def check_in_verify(data: s.CodeVerify, db: DB, actor: Actor = Depends(require_permission("workforce.self"))) -> dict:
+    """Step 2: the emailed code, typed on the same phone, saves the check-in."""
+    record, error = gate.verify(db, actor, get_scope(db, actor), data)
+    if error:
+        db.commit()  # keep the wrong-attempt count even though this request fails
+        raise ValidationFailed(error, code="wrong_code")
+    return ok(db, att.record_out(db, record))
+
+
+@router.put("/workforce/locations/{location_id}/factory-area")
+def set_factory_area(location_id: uuid.UUID, data: s.FactoryAreaIn, db: DB, actor: Actor = Depends(CONFIG)) -> dict:
+    """Set the factory point and radius used for phone check-in (or switch the check off)."""
+    from app.models import WorkLocation
+    loc = db.get(WorkLocation, location_id)
+    if loc is None:
+        raise NotFound("Location not found")
+    changes = diff(loc, data.model_dump())
+    audit(db, actor, "workforce.locations.factory_area", "locations", loc.id, changes)
+    return ok(db, pp.ref_out(loc))
 
 
 @router.post("/attendance/check-out", status_code=201)

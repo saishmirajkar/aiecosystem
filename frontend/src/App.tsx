@@ -6,6 +6,8 @@ import { EmptyState } from "@/components/ui/page";
 import { CommandCenterPage } from "@/features/ai-command-center/CommandCenterPage";
 import { LoginPage, ResetPasswordPage, SetupPage } from "@/features/auth/AuthPages";
 import { DashboardPage } from "@/features/dashboard/DashboardPage";
+import { MyWorkPage } from "@/features/jobwork/EmployeeWork";
+import { ChallanPage, DcDetailPage, DcListPage, DispatchListPage, InwardPage, JobworkHomePage, MastersPage, NewChallanPage, OutputReportPage, WorkLogPage } from "@/features/jobwork/JobworkPages";
 import { AdjustmentDetailPage, AdjustmentsPage } from "@/features/inventory/AdjustmentsPage";
 import { AlertsPage } from "@/features/inventory/AlertsPage";
 import { MovementsPage } from "@/features/inventory/MovementsPage";
@@ -40,6 +42,7 @@ function Guard({ perm, children }: { perm?: string; children: ReactNode }) {
 
 export function App() {
   const { user, loading, can } = useAuth();
+  const jobwork = user?.features?.jobwork ?? false;
   const location = useLocation();
   const setup = useQuery({ queryKey: ["setup-status"], queryFn: () => api.get<{ initialized: boolean; demo_data: boolean }>("/setup/status"), staleTime: 60_000 });
 
@@ -61,9 +64,10 @@ export function App() {
     <Route path="me/overtime/:id" element={wrap(<MeOpportunityPage />)} />
     <Route path="me/leave" element={wrap(<MyLeavePage />)} />
     <Route path="me/record" element={wrap(<MeRecordPage />)} />
+    {jobwork && <Route path="me/work" element={wrap(<Guard perm="jobwork.log"><MyWorkPage /></Guard>)} />}
   </>;
   // People whose only access is self-service get the mobile-first employee app.
-  if (can("workforce.self") && !can("workforce.view") && !can("inventory.view")) {
+  if (can("workforce.self") && !can("workforce.view") && !can("inventory.view") && !can("jobwork.view")) {
     return (
       <Routes>
         <Route element={<EmployeeShell demo={demo} />}>
@@ -79,7 +83,17 @@ export function App() {
     <Routes>
       <Route path="/login" element={<Navigate to="/" replace />} />
       <Route element={<AppShell demo={demo} />}>
-        <Route index element={!can("inventory.view") && can("workforce.view") ? <Navigate to="/workforce" replace /> : <Guard perm="inventory.view"><DashboardPage /></Guard>} />
+        <Route index element={jobwork && can("jobwork.view") ? <JobworkHomePage />
+          : !can("inventory.view") && can("workforce.view") ? <Navigate to="/workforce" replace /> : <Guard perm="inventory.view"><DashboardPage /></Guard>} />
+        <Route path="jobwork/dcs" element={<Guard perm="jobwork.view"><DcListPage /></Guard>} />
+        <Route path="jobwork/dcs/:id" element={<Guard perm="jobwork.view"><DcDetailPage /></Guard>} />
+        <Route path="jobwork/inward" element={<Guard perm="jobwork.inward"><InwardPage /></Guard>} />
+        <Route path="jobwork/work-log" element={<Guard perm="jobwork.view"><WorkLogPage /></Guard>} />
+        <Route path="jobwork/dispatch" element={<Guard perm="jobwork.view"><DispatchListPage /></Guard>} />
+        <Route path="jobwork/dispatch/new" element={<Guard perm="jobwork.dispatch"><NewChallanPage /></Guard>} />
+        <Route path="jobwork/challans/:id" element={<Guard perm="jobwork.view"><ChallanPage /></Guard>} />
+        <Route path="jobwork/reports" element={<Guard perm="jobwork.view"><OutputReportPage /></Guard>} />
+        <Route path="jobwork/masters" element={<Guard perm="jobwork.view"><MastersPage /></Guard>} />
         {meRoutes(narrow)}
         <Route path="me/account" element={<Navigate to="/profile" replace />} />
         <Route path="workforce" element={<Guard perm="workforce.view"><WorkforceDashboardPage /></Guard>} />

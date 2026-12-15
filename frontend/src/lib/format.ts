@@ -60,6 +60,7 @@ export function label(v: string | null | undefined): string {
   return v.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
 }
 
+/** Today's date on this device (YYYY-MM-DD). Not the UTC date: in India that is still "yesterday" until 05:30. */
 export function today(): string {
-  return new Date().toISOString().slice(0, 10);
+  return new Intl.DateTimeFormat("en-CA").format(new Date());
 }

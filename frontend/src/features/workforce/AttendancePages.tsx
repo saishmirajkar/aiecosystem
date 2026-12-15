@@ -69,7 +69,7 @@ function DaySheet() {
                 <tr key={r.assignment_id} className="border-b border-line last:border-0">
                   <td className="px-4 py-2"><div className="font-medium">{r.employee.full_name}</div><div className="text-xs text-muted">{r.employee.employee_code}{r.source !== "schedule" && " · overtime"}</div></td>
                   <td className="px-4 py-2">{r.shift_name}<div className="num text-xs text-muted">{r.scheduled}</div></td>
-                  <td className="num px-4 py-2">{r.record?.check_in ?? "—"}</td>
+                  <td className="num px-4 py-2">{r.record?.check_in ?? "—"}<CheckInEvidence rec={r.record} /></td>
                   <td className="num px-4 py-2">{r.record?.check_out ?? "—"}</td>
                   <td className="num px-4 py-2">{r.record ? hrs(r.record.worked_minutes) : "—"}{r.record?.late_minutes ? <span className="block text-xs text-warn">{r.record.late_minutes} min late</span> : null}</td>
                   <td className="px-4 py-2">{LIVE[r.live_status] ? <span className={cn("text-xs font-medium", LIVE[r.live_status]!.tone)}>{LIVE[r.live_status]!.text}</span> : <StatusBadge status={r.live_status} />}</td>
@@ -249,5 +249,21 @@ export function OvertimeRecordsPage() {
         loading={reject.isPending} onConfirm={(note) => rejecting && reject.mutate({ c: rejecting, note })} />
       <p className="text-xs text-muted">Overtime is never assumed from the schedule. Only hours recorded in attendance above the policy thresholds count.</p>
     </div>
+  );
+}
+
+
+const FLAG_TEXT: Record<string, string> = {
+  weak_location: "weak location", weak_location_out: "weak location at check-out", shared_device: "same phone as another employee",
+};
+
+/** How a phone check-in was verified (distance from the gate, emailed code) and anything the supervisor should look at. */
+function CheckInEvidence({ rec }: { rec: AttendanceRecord | null }) {
+  if (!rec || (!rec.code_verified && !rec.flags?.length)) return null;
+  return (
+    <span className="block text-[11px] font-normal">
+      {rec.code_verified && <span className="text-muted">phone · {rec.check_in_distance_m} m · code</span>}
+      {rec.flags?.map((f) => <span key={f} className="block text-warn">{FLAG_TEXT[f] ?? f}</span>)}
+    </span>
   );
 }

@@ -58,7 +58,10 @@ def me_out(db: Session, user: User) -> dict[str, Any]:
     from app.models import Employee
     actor = build_actor(db, user)
     employee_id = db.execute(select(Employee.id).where(Employee.user_id == user.id)).scalar_one_or_none()
-    return {**user_out(db, user), "permissions": sorted(actor.permissions), "company": get_company(db), "employee_id": employee_id}
+    from app.core.common import get_setting
+    features = {"inventory": bool(get_setting(db, "operations.show_inventory")), "jobwork": True}
+    return {**user_out(db, user), "permissions": sorted(actor.permissions), "company": get_company(db), "employee_id": employee_id,
+            "features": features}
 
 
 # ------------------------------------------------------------------ setup

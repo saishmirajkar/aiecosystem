@@ -3,7 +3,7 @@ import {
   ArrowLeftRight, Bell, Boxes, Building2, ChartNoAxesCombined, ClipboardCheck, ClipboardList, FileBarChart, Gauge, KeyRound,
   LayoutGrid, LogOut, Menu, Moon, PackageCheck, PackageSearch, Ruler, ScrollText, Settings2, ShieldCheck, Sparkles, Sun,
   TriangleAlert, Truck, UserRound, Users, Warehouse, Waypoints, X, Scale, ShoppingCart, Network,
-  CalendarDays, CalendarClock, Plane, Zap, Timer, Hourglass, IdCard, FileSpreadsheet, SlidersHorizontal, LineChart, Sun as SunIcon,
+  CalendarDays, CalendarClock, Plane, Zap, Timer, Hourglass, IdCard, FileSpreadsheet, SlidersHorizontal, LineChart, Sun as SunIcon, Hammer,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -20,8 +20,10 @@ import type { Notification, Page } from "@/types/api";
 /** Which module a menu entry belongs to; "shared" entries (AI, approvals, settings) show in every module. */
 type ModuleId = "erp" | "workforce";
 type ModuleTag = ModuleId | "shared";
-interface NavItem { to: string; label: string; icon: ReactNode; perm?: string; employeeOnly?: boolean; module?: ModuleTag }
-interface NavGroup { label?: string; module: ModuleTag; items: NavItem[] }
+/** "inventory": stores, purchasing and valuation; "jobwork": customer DCs, work log and dispatch. Installations show one or both. */
+type Feature = "inventory" | "jobwork";
+interface NavItem { to: string; label: string; icon: ReactNode; perm?: string; employeeOnly?: boolean; module?: ModuleTag; feature?: Feature }
+interface NavGroup { label?: string; module: ModuleTag; items: NavItem[]; feature?: Feature }
 
 const NAV: NavGroup[] = [
   { module: "shared", items: [
@@ -29,7 +31,15 @@ const NAV: NavGroup[] = [
     { to: "/ai", label: "AI Command Center", icon: <Sparkles />, perm: "ai.access" },
     { to: "/approvals", label: "Approvals", icon: <ClipboardCheck />, perm: "approvals.view" },
   ] },
-  { label: "Inventory", module: "erp", items: [
+  { label: "Job work", module: "erp", feature: "jobwork", items: [
+    { to: "/jobwork/dcs", label: "DC tracker", icon: <ClipboardList />, perm: "jobwork.view" },
+    { to: "/jobwork/inward", label: "Inward DC", icon: <PackageCheck />, perm: "jobwork.inward" },
+    { to: "/jobwork/work-log", label: "Work log", icon: <Hammer />, perm: "jobwork.view" },
+    { to: "/jobwork/dispatch", label: "Dispatch", icon: <Truck />, perm: "jobwork.view" },
+    { to: "/jobwork/reports", label: "Output report", icon: <FileBarChart />, perm: "jobwork.view" },
+    { to: "/jobwork/masters", label: "Customers & products", icon: <Building2 />, perm: "jobwork.view" },
+  ] },
+  { label: "Inventory", module: "erp", feature: "inventory", items: [
     { to: "/inventory/products", label: "Products", icon: <PackageSearch />, perm: "inventory.view" },
     { to: "/inventory/stock", label: "Stock Overview", icon: <Boxes />, perm: "inventory.view" },
     { to: "/inventory/warehouses", label: "Warehouses", icon: <Warehouse />, perm: "inventory.view" },
@@ -40,13 +50,14 @@ const NAV: NavGroup[] = [
     { to: "/inventory/alerts", label: "Inventory Alerts", icon: <TriangleAlert />, perm: "inventory.view" },
     { to: "/inventory/reports", label: "Reports", icon: <FileBarChart />, perm: "reports.view" },
   ] },
-  { label: "Purchasing", module: "erp", items: [
+  { label: "Purchasing", module: "erp", feature: "inventory", items: [
     { to: "/purchasing/suppliers", label: "Suppliers", icon: <Truck />, perm: "purchasing.view" },
     { to: "/purchasing/requisitions", label: "Purchase Requisitions", icon: <ClipboardList />, perm: "purchasing.view" },
     { to: "/purchasing/orders", label: "Purchase Orders", icon: <ShoppingCart />, perm: "purchasing.view" },
   ] },
   { label: "My work", module: "workforce", items: [
     { to: "/me", label: "My day", icon: <SunIcon />, perm: "workforce.self", employeeOnly: true },
+    { to: "/me/work", label: "My jobs today", icon: <Hammer />, perm: "jobwork.log", employeeOnly: true, feature: "jobwork" },
     { to: "/me/shifts", label: "My shifts", icon: <CalendarDays />, perm: "workforce.self", employeeOnly: true },
     { to: "/me/overtime", label: "Overtime to claim", icon: <Zap />, perm: "workforce.self", employeeOnly: true },
     { to: "/me/leave", label: "My leave", icon: <Plane />, perm: "workforce.self", employeeOnly: true },
@@ -68,7 +79,7 @@ const NAV: NavGroup[] = [
     { to: "/settings/users", label: "Users", icon: <Users />, perm: "users.view" },
     { to: "/settings/roles", label: "Roles & Permissions", icon: <ShieldCheck />, perm: "roles.view" },
     { to: "/settings/departments", label: "Departments", icon: <Network />, perm: "departments.view" },
-    { to: "/settings/units", label: "Units of Measurement", icon: <Ruler />, perm: "inventory.view", module: "erp" },
+    { to: "/settings/units", label: "Units of Measurement", icon: <Ruler />, perm: "inventory.view", module: "erp", feature: "inventory" },
   ] },
   { label: "System", module: "shared", items: [
     { to: "/settings/system", label: "System Settings", icon: <Settings2 />, perm: "settings.view" },
@@ -82,8 +93,12 @@ const LAST_PATH_KEY = "above.module.last";
 
 function moduleOfPath(path: string): ModuleId | null {
   if (path === "/me" || path.startsWith("/me/") || path.startsWith("/workforce")) return "workforce";
-  if (path === "/" || path.startsWith("/inventory") || path.startsWith("/purchasing") || path === "/settings/units") return "erp";
+  if (path === "/" || path.startsWith("/inventory") || path.startsWith("/purchasing") || path.startsWith("/jobwork") || path === "/settings/units") return "erp";
   return null; // shared pages (AI, approvals, settings, profile) keep the module you were in
+}
+
+function hasFeature(user: { features?: Partial<Record<Feature, boolean>> } | null | undefined, f: Feature): boolean {
+  return user?.features?.[f] ?? f === "inventory";  // older servers send no features: the stores view
 }
 
 function readStore<T>(key: string, fallback: T): T {
@@ -99,7 +114,7 @@ function useModules() {
   const location = useLocation();
   const navigate = useNavigate();
   const available: ModuleId[] = [];
-  if (can("inventory.view") || can("purchasing.view")) available.push("erp");
+  if ((hasFeature(user, "inventory") && (can("inventory.view") || can("purchasing.view"))) || (hasFeature(user, "jobwork") && can("jobwork.view"))) available.push("erp");
   if (can("workforce.view") || (can("workforce.self") && !!user?.employee_id)) available.push("workforce");
   const [chosen, setChosen] = useState<ModuleId>(() => readStore<ModuleId>(MODULE_KEY, "erp"));
   const fromPath = moduleOfPath(location.pathname);
@@ -123,7 +138,7 @@ function useModules() {
 }
 
 const MODULE_META: Record<ModuleId, { label: string; icon: ReactNode }> = {
-  erp: { label: "Operations", icon: <Boxes /> },  // inventory, purchasing (and production where installed)
+  erp: { label: "Operations", icon: <Boxes /> },  // inventory and purchasing, or job work (customer DCs) where installed
   workforce: { label: "Workforce", icon: <Users /> },
 };
 
@@ -165,8 +180,9 @@ function Sidebar({ onNavigate, module, home }: { onNavigate?: () => void; module
       <Brand name={user?.company?.name} home={home} />
       <nav className="flex-1 space-y-5 overflow-y-auto pb-4" aria-label="Main navigation">
         {NAV.map((g, gi) => {
+          if (g.feature && !hasFeature(user, g.feature)) return null;
           const items = g.items.filter((i) => (!i.perm || can(i.perm)) && (!i.employeeOnly || !!user?.employee_id)
-            && [module, "shared"].includes(i.module ?? g.module));
+            && [module, "shared"].includes(i.module ?? g.module) && (!i.feature || hasFeature(user, i.feature)));
           if (!items.length) return null;
           return (
             <div key={gi}>
@@ -187,7 +203,7 @@ function Sidebar({ onNavigate, module, home }: { onNavigate?: () => void; module
         })}
       </nav>
       <div className="rounded-lg border border-line bg-surface-2/60 px-3 py-2.5 text-[11px] leading-relaxed text-muted">
-        <span className="font-medium text-fg-2">Your entire business. Within reach.</span><br />{module === "workforce" ? "Workforce · shifts, leave, overtime" : "Operations · inventory and purchasing"} · more departments coming
+        <span className="font-medium text-fg-2">Your entire business. Within reach.</span><br />{module === "workforce" ? "Workforce · shifts, leave, overtime" : hasFeature(user, "inventory") ? "Operations · inventory and purchasing" : "Operations · customer DCs, work and dispatch"} · more departments coming
       </div>
     </div>
   );

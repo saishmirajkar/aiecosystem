@@ -343,9 +343,30 @@ class ResolveIn(InputSchema):
 
 
 # ------------------------------------------------------------------ attendance
-class CheckIn(InputSchema):
+class PhoneLocation(InputSchema):
+    """Where the phone is at the moment of check-in or check-out. Used once to work out the distance; never stored."""
+    latitude: float | None = Field(None, ge=-90, le=90)
+    longitude: float | None = Field(None, ge=-180, le=180)
+    accuracy_m: float | None = Field(None, ge=0, le=100000)
+    device_id: str | None = Field(None, min_length=8, max_length=100)
+
+
+class CheckIn(PhoneLocation):
     employee_id: uuid.UUID | None = None   # supervisor recording for someone else
     assignment_id: uuid.UUID | None = None
+
+
+class CodeVerify(InputSchema):
+    challenge_id: uuid.UUID
+    code: str = Field(min_length=6, max_length=6, pattern=r"^[0-9]{6}$")
+    device_id: str = Field(min_length=8, max_length=100)
+
+
+class FactoryAreaIn(InputSchema):
+    latitude: Decimal = Field(ge=-90, le=90, max_digits=9, decimal_places=6)
+    longitude: Decimal = Field(ge=-180, le=180, max_digits=9, decimal_places=6)
+    radius_m: int = Field(150, ge=30, le=5000)
+    location_check: bool = True
 
 
 class RecordIn(InputSchema):

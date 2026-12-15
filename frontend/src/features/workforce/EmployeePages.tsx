@@ -1,5 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
-import { Bell, CalendarDays, CalendarOff, CheckCircle2, ChevronRight, Home, LogOut, Moon, Plane, Sun, Timer, UserRound, Zap } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Bell, CalendarDays, CalendarOff, CheckCircle2, ChevronRight, Hammer, Home, LogOut, Moon, Plane, Sun, Timer, UserRound, Zap } from "lucide-react";
 import { useState } from "react";
 import { Link, NavLink, Outlet, useNavigate, useParams } from "react-router-dom";
 import { ConfirmDialog, Dialog } from "@/components/ui/overlay";
@@ -13,10 +13,12 @@ import { dateTime, money, relative } from "@/lib/format";
 import { cn, newIdempotencyKey } from "@/lib/utils";
 import type { Notification, Page } from "@/types/api";
 import type { Assignment, AttendanceRecord, LeaveRequest, MeHome, Opportunity, OvertimeCalc } from "@/types/workforce";
+import { GateCheckIn } from "@/features/jobwork/EmployeeWork";
 import { addDays, dayLabel, fromLocalInput, hrs, OppStatus, OppSummary, Pill, SOURCE_TEXT, toLocalInput, useCompanyTz, useLeaveTypes, useToday } from "./shared";
 
 const TABS = [
   { to: "/me", label: "Home", icon: <Home />, end: true },
+  { to: "/me/work", label: "Work", icon: <Hammer />, perm: "jobwork.log" },
   { to: "/me/shifts", label: "Shifts", icon: <CalendarDays /> },
   { to: "/me/overtime", label: "Overtime", icon: <Zap /> },
   { to: "/me/leave", label: "Leave", icon: <Plane /> },
@@ -52,9 +54,10 @@ function NotificationSheet({ onClose }: { onClose: () => void }) {
 
 /** Mobile-first layout for employees: a bottom tab bar and nothing they don't need. */
 export function EmployeeShell({ demo }: { demo: boolean }) {
-  const { user, logout } = useAuth();
+  const { user, logout, can } = useAuth();
   const [theme, toggleTheme] = useTheme();
   const [bell, setBell] = useState(false);
+  const tabs = TABS.filter((t) => !t.perm || can(t.perm));
   const unread = useQuery({ queryKey: ["notifications", "unread"], queryFn: () => api.get<Page<Notification>>("/notifications", { unread_only: true, page_size: 1 }), refetchInterval: 30_000 });
   return (
     <div className="flex min-h-full flex-col bg-bg">
@@ -76,8 +79,8 @@ export function EmployeeShell({ demo }: { demo: boolean }) {
       </header>
       <main className="mx-auto w-full max-w-2xl flex-1 px-4 pb-28 pt-4"><Outlet /></main>
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur" aria-label="Employee navigation">
-        <div className="mx-auto grid max-w-2xl grid-cols-5">
-          {TABS.map((t) => (
+        <div className={cn("mx-auto grid max-w-2xl", tabs.length > 5 ? "grid-cols-6" : "grid-cols-5")}>
+          {tabs.map((t) => (
             <NavLink key={t.to} to={t.to} end={t.end} className={({ isActive }) => cn("flex flex-col items-center gap-0.5 py-2 text-[11px] text-muted [&_svg]:size-5",
               isActive && "font-medium text-fg [&_svg]:text-accent")}>{t.icon}{t.label}</NavLink>
           ))}
@@ -139,22 +142,12 @@ function ShiftRow({ a, action }: { a: Assignment; action?: React.ReactNode }) {
 }
 
 function CheckInCard({ me }: { me: MeHome }) {
-  const [key, setKey] = useState(newIdempotencyKey);
   const recs = useQuery({ queryKey: ["my-att-today"], queryFn: () => api.get<AttendanceRecord[]>("/attendance", { mine: true, date_from: addDays(new Date().toISOString().slice(0, 10), -1) }) });
+  const qc = useQueryClient();
   const current = me.today[0];
-  const rec = recs.data?.find((r) => r.assignment_id === current?.id);
-  const act = useAction((kind: "check-in" | "check-out") => api.post<AttendanceRecord>(`/attendance/${kind}`, {}, key), {
-    success: (r) => (r.check_out_at ? `Checked out at ${r.check_out}` : `Checked in at ${r.check_in}`), invalidate: [["my-att-today"], ["wf-me"]],
-    onSuccess: () => setKey(newIdempotencyKey()),
-  });
   if (!me.self_check_in || !current) return null;
-  return (
-    <div className="mt-3 flex items-center justify-between gap-3 rounded-lg bg-surface-2/70 px-3 py-2.5">
-      <span className="text-xs text-fg-2">{rec?.check_in_at ? `Checked in ${rec.check_in}${rec.check_out_at ? ` · out ${rec.check_out}` : ""}` : "Not checked in yet"}</span>
-      {!rec?.check_out_at && <Button size="sm" variant="primary" loading={act.isPending} onClick={() => act.mutate(rec?.check_in_at ? "check-out" : "check-in")}>
-        {rec?.check_in_at ? "Check out" : "Check in"}</Button>}
-    </div>
-  );
+  const rec = recs.data?.find((r) => r.assignment_id === current.id);
+  return <GateCheckIn assignmentId={current.id} rec={rec} onChange={() => { qc.invalidateQueries({ queryKey: ["my-att-today"] }); qc.invalidateQueries({ queryKey: ["wf-me"] }); qc.invalidateQueries({ queryKey: ["jw-me"] }); }} />;
 }
 
 export function MeHomePage() {

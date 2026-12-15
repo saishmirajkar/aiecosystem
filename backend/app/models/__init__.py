@@ -9,6 +9,9 @@ from app.models.inventory import (
     ProductBatch, ProductSerialNumber, ProductValuation, ReservationStatus, SerialStatus, StockAdjustment,
     StockAdjustmentItem, StockMovement, StockStatus, StockTransfer, StockTransferItem, TransferStatus,
 )
+from app.models.jobwork import (
+    ChallanStatus, DcStatus, InwardDC, InwardDCLine, JobCustomer, JobLog, JobProduct, LogSource, OutwardChallan, OutwardLine,
+)
 from app.models.master import (
     LocationType, Product, ProductCategory, ProductSupplier, ProductType, StorageLocation, Supplier,
     UnitConversion, UnitOfMeasure, UomCategory, Warehouse,
@@ -21,7 +24,7 @@ from app.models.system import (
     Attachment, AuditLog, DocumentSequence, IdempotencyRecord, Notification, NotificationPreference, SystemSetting,
 )
 from app.models.workforce import (
-    AssignmentSource, AssignmentStatus, AttendanceCorrection, AttendanceRecord, AttendanceSource, AttendanceStatus,
+    AssignmentSource, AssignmentStatus, AttendanceCheckCode, AttendanceCorrection, AttendanceRecord, AttendanceSource, AttendanceStatus,
     CalcStatus, ClaimOutcome, ConflictKind, ConflictStatus, CorrectionStatus, DayRule, DeliveryStatus, Designation,
     Employee, EmployeeSkill, EmployeeStatus, EmploymentType, HalfDay, Holiday, LeaveApproval, LeaveBalance, LeaveRequest,
     LeaveStatus, LeaveType, NotificationDelivery, OpportunityPosition, OpportunityRecipient, OpportunitySource,

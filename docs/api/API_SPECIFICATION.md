@@ -24,6 +24,24 @@ This document defines the conventions every endpoint follows and the endpoint ca
 | Idempotency | Posting endpoints **require** `Idempotency-Key` (1–100 chars). Replays return the original response with header `Idempotent-Replay: true`; same key + different body → 409 |
 | Errors | `{"error": {"code": "string", "message": "human readable", "details": {...}|null, "request_id": "..."}}` |
 
+### Job work (Yantirka branch)
+Rules and screens: [`docs/yantirka/YANTIRKA_JOB_WORK.md`](../yantirka/YANTIRKA_JOB_WORK.md).
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| GET | `/jobwork/dashboard` | `jobwork.view` | owner overview |
+| GET | `/jobwork/me` | `jobwork.log` | employee's open DCs, today's entries, week |
+| GET · POST · PATCH | `/jobwork/customers` · `/jobwork/products` | view · `jobwork.inward` | |
+| GET · POST | `/jobwork/dcs` | view · `jobwork.inward` | create takes **Idempotency-Key**; `409 dc_exists` (per customer, case-insensitive) |
+| GET · PATCH · DELETE | `/jobwork/dcs/{id}` | view · `jobwork.inward` | delete only while untouched |
+| PATCH | `/jobwork/dc-lines/{id}` | `jobwork.inward` | correction with reason; never below jobs already used |
+| GET | `/jobwork/open-lines?customer_id=&for_dispatch=` | any job-work permission | |
+| GET · POST | `/jobwork/logs` | `jobwork.log` / `jobwork.log.manage` | create takes **Idempotency-Key**; `409 more_than_left`; workers: today, own |
+| PATCH · POST | `/jobwork/logs/{id}` · `/jobwork/logs/{id}/delete` | owner today / `jobwork.log.manage` | reason required; `409 already_dispatched` |
+| GET | `/jobwork/reports/output?date_from=&date_to=` | `jobwork.view` | per worker per DC per day, check-in flag |
+| GET · POST | `/jobwork/challans` · `/jobwork/challans/{id}` | view · `jobwork.dispatch` | create takes **Idempotency-Key**; `409 dispatch_exceeds_balance` |
+| POST | `/jobwork/challans/{id}/cancel` | `jobwork.dispatch` | reverses counters, reopens DCs |
+
 ### Error codes
 `validation_error` (422), `authentication_required` (401), `invalid_credentials` (401),
 `account_locked` (423), `permission_denied` (403), `not_found` (404), `conflict` (409),
@@ -138,7 +156,9 @@ Full design, rules and data model: [`docs/workforce/WORKFORCE_ARCHITECTURE.md`](
 | POST | `/overtime/opportunities/{id}/publish` · `/extend` · `/renotify` · `/cancel` · `/assign` | `workforce.overtime.manage` | manual assign requires a reason |
 | POST | `/assignments/{id}/withdraw` | `workforce.self` | inside the cut-off becomes a manager decision |
 | GET · POST | `/workforce/conflicts` · `/{id}/resolve` | `workforce.view` / `workforce.overtime.manage` | |
-| GET · POST | `/attendance` · `/attendance/day-sheet` · `/attendance/check-in` · `/check-out` · `/record` · `/import` · `/corrections` | self / `workforce.attendance.manage` | check-in/out take **Idempotency-Key**; no location data |
+| GET · POST | `/attendance` · `/attendance/day-sheet` · `/attendance/check-in` · `/check-out` · `/record` · `/import` · `/corrections` | self / `workforce.attendance.manage` | check-in/out take **Idempotency-Key**; with a factory area on, self check-in goes through the routes below and check-out sends location; coordinates are never stored |
+| GET · POST | `/attendance/check-in/status` · `/attendance/check-in/start` · `/attendance/check-in/verify` | `workforce.self` | factory-area check, then a 6-digit emailed code (`403 outside_factory_area`, `422 wrong_code`, `429` limits); `dev_code` returned only by test systems without email |
+| PUT | `/workforce/locations/{id}/factory-area` | `workforce.config` | factory point, radius, check on/off |
 | GET · POST | `/overtime/calculations` · `/recalculate` · `/{id}/approve` · `/{id}/reject` · `/bulk-approve` | self / `workforce.overtime.approve` | |
 | GET · POST | `/payroll/exports` · `/payroll/exports/{id}/download?format=csv\|xlsx` | `workforce.payroll` | create takes **Idempotency-Key** |
 | GET | `/workforce/dashboard` · `/workforce/reports/{workforce,overtime,attendance}` | `workforce.view` | amounts only with `workforce.payroll` |

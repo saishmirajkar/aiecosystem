@@ -24,7 +24,7 @@ REF_MODELS = {"locations": WorkLocation, "designations": Designation, "skills": 
 # ------------------------------------------------------------------ reference data
 def ref_out(obj: Any) -> dict[str, Any]:
     out = {"id": obj.id, "code": obj.code, "name": obj.name, "is_active": getattr(obj, "is_active", True)}
-    for extra in ("address", "department_id", "kind"):
+    for extra in ("address", "department_id", "kind", "latitude", "longitude", "radius_m", "location_check"):
         if hasattr(obj, extra):
             out[extra] = getattr(obj, extra)
     return out

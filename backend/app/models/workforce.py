@@ -179,6 +179,12 @@ class WorkLocation(UUIDPk, Timestamps, Base):
     name: Mapped[str] = mapped_column(String(150))
     address: Mapped[str | None] = mapped_column(Text)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Factory area for phone check-in. When the check is on, employees can only check themselves in or out from
+    # inside `radius_m` of this point (and check-in also needs the code emailed to them).
+    latitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
+    longitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
+    radius_m: Mapped[int] = mapped_column(Integer, default=150, server_default="150")
+    location_check: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
 
 
 class Designation(UUIDPk, Timestamps, Base):
@@ -664,8 +670,38 @@ class AttendanceRecord(UUIDPk, Timestamps, Base):
     source: Mapped[AttendanceSource] = mapped_column(str_enum(AttendanceSource, "attendance_source"))
     recorded_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
     notes: Mapped[str | None] = mapped_column(Text)
+    # Phone check-in evidence: distance from the factory point (never the coordinates), the reported accuracy,
+    # a hash of the browser/device id, and flags for the supervisor (weak_location, shared_device).
+    check_in_distance_m: Mapped[int | None] = mapped_column(Integer)
+    check_in_accuracy_m: Mapped[int | None] = mapped_column(Integer)
+    check_out_distance_m: Mapped[int | None] = mapped_column(Integer)
+    check_out_accuracy_m: Mapped[int | None] = mapped_column(Integer)
+    code_verified: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    device_hash: Mapped[str | None] = mapped_column(String(64), index=True)
+    flags: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
     employee: Mapped[Employee] = relationship(lazy="joined")
     assignment: Mapped[ShiftAssignment | None] = relationship(lazy="joined")
+
+
+class AttendanceCheckCode(UUIDPk, Base):
+    """A one-time check-in code, emailed only after the phone passed the factory-area check.
+
+    Only a hash of the code is stored. A code works once, until `expires_at`, on the device that requested it.
+    """
+    __tablename__ = "attendance_check_codes"
+    employee_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("employees.id"), index=True)
+    assignment_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("shift_assignments.id"))
+    code_hash: Mapped[str] = mapped_column(String(64))
+    device_hash: Mapped[str] = mapped_column(String(64))
+    distance_m: Mapped[int] = mapped_column(Integer)
+    accuracy_m: Mapped[int | None] = mapped_column(Integer)
+    flags: Mapped[list] = mapped_column(JSONB, default=list)
+    sent_to: Mapped[str] = mapped_column(String(254))
+    delivery: Mapped[str] = mapped_column(String(20))  # smtp | console
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
 
 
 class AttendanceCorrection(UUIDPk, Timestamps, Base):

@@ -115,6 +115,7 @@ SEQUENCES = {
     "leave_request": "LV",
     "overtime_opportunity": "OT",
     "payroll_export": "PAY",
+    "outward_challan": "YH/OUT",
 }
 
 
@@ -144,6 +145,7 @@ DEFAULT_SETTINGS: dict[str, tuple[Any, str]] = {
     "inventory.inactive_days": (90, "Days without movement before stock is flagged inactive"),
     "purchasing.po_requires_approval": (True, "Purchase orders require approval before sending"),
     "ai.approval_ttl_hours": (24, "Hours before an AI-proposed action expires"),
+    "operations.show_inventory": (False, "Show stores, purchasing, warehouses and valuation in Operations (off for job work)"),
 }
 
 

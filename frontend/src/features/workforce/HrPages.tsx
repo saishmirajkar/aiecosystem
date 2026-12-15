@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { FactoryAreaTab } from "@/features/jobwork/FactoryArea";
 import { BadgeCheck, Download, FileSpreadsheet, KeyRound, Link2, Pencil, Plus, Trash2, UserPlus, Users } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -202,7 +203,7 @@ export function WorkforceSetupPage() {
       <Tabs defaultValue="templates">
         <TabsList className="flex-wrap">
           {[["templates", "Shift templates"], ["patterns", "Rotations"], ["teams", "Teams"], ["refs", "Skills & roles"], ["holidays", "Holidays"], ["leave", "Leave types"],
-            ["policies", "Shift & claim rules"], ["overtime", "Overtime rules"], ["notifications", "Notifications"]].map(([v, l]) => <TabsTrigger key={v} value={v!}>{l}</TabsTrigger>)}
+            ["policies", "Shift & claim rules"], ["overtime", "Overtime rules"], ["checkin", "Phone check-in"], ["notifications", "Notifications"]].map(([v, l]) => <TabsTrigger key={v} value={v!}>{l}</TabsTrigger>)}
         </TabsList>
         <TabsContent value="templates" className="mt-4"><TemplatesTab /></TabsContent>
         <TabsContent value="patterns" className="mt-4"><PatternsTab /></TabsContent>
@@ -212,6 +213,7 @@ export function WorkforceSetupPage() {
         <TabsContent value="leave" className="mt-4"><LeaveTypesTab /></TabsContent>
         <TabsContent value="policies" className="mt-4"><PoliciesTab /></TabsContent>
         <TabsContent value="overtime" className="mt-4"><OvertimePolicyTab /></TabsContent>
+        <TabsContent value="checkin" className="mt-4"><FactoryAreaTab /></TabsContent>
         <TabsContent value="notifications" className="mt-4"><ChannelsTab /></TabsContent>
       </Tabs>
     </div>

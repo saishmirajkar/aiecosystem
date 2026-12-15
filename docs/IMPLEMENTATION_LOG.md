@@ -149,3 +149,46 @@ Design, decisions and data model: `docs/workforce/WORKFORCE_ARCHITECTURE.md`.
 - Real-time updates poll every 5–30 s; server-sent events are not implemented.
 - A leave spanning two calendar years counts against the start year's balance.
 - Not merged: waiting for acceptance before `feature/workforce` → `main` → `client/company-x` (migration heads 0003/0004 will need a merge revision on the client branch).
+
+## Yantirka Hydraulics (client branch `client/yantirka-hydraulics`, 2026-12-15)
+Rules, data model and screens: `docs/yantirka/YANTIRKA_JOB_WORK.md`.
+
+**Built**
+- Job work module `app/modules/jobwork` (migration `yh01`):
+  - customers and final products (jobs per unit)
+  - inward DCs: customer's DC number unique per customer; one raw material and one final product per line
+  - daily job log per worker per DC: self for today, supervisor back-dated; scrap with reason
+  - outward challans `YH/OUT-…`: several DCs of one customer, partial dispatch, unworked returns with reason, cancel reverses
+  - DC auto-closes when balanced and reopens if that changes
+  - row locks plus DB `CHECK` constraints; idempotent creates
+  - owner dashboard, employee "my work", output report (CSV)
+- Factory-area phone check-in (`app/modules/workforce/gate.py`):
+  - location checked first; outside the radius nothing is sent
+  - inside, a 6-digit code is emailed (hashed, 10 min, one device, rate-limited)
+  - check-out re-checks location
+  - only distance and accuracy are stored, never coordinates
+  - flags for weak location and shared phone
+- Stores, purchasing, warehouses and valuation are hidden by the setting `operations.show_inventory` (`/auth/me` returns `features`).
+- Frontend:
+  - Overview, DC tracker, DC detail, Inward DC, Work log, Dispatch, New challan (printable), Output report, Customers & products
+  - employee Work tab and the check-in card
+  - Workforce setup → Phone check-in
+  - check-in evidence on the attendance day sheet
+- Demo data for job work (3 customers, 5 products, 9 DCs, logs following attendance, 11 challans, factory area).
+- Fixed: the frontend `today()` used the UTC date, so in India forms defaulted to yesterday until 05:30. It now uses the device's date.
+
+**Test results (executed 2026-12-15)**
+| Check | Result |
+|---|---|
+| Backend `pytest` (PostgreSQL 16, Redis), whole suite | 135 passed |
+| Job work + check-in tests (DC uniqueness, DC lifecycle with partial dispatch and cancel/reopen, multi-DC challan, log rules, corrections, permissions, dashboard flags, parallel logging, emailed-code check-in, flags and limits, shared phone) | 11 passed (re-run after the last schema rename) |
+| Migration `yh01` upgrade / downgrade / re-upgrade, model drift check | passed |
+| Frontend typecheck, `vitest` (19 tests), production build | passed |
+| Playwright smoke on a live API + Vite with fresh demo data | 74 checks passed, including: supervisor records a DC → worker logs on a phone → over-logging refused → supervisor entry → dispatch "All" → challan quotes the DC number → DC closes; check-in from 2 km away refused with no code sent; inside the area the code is confirmed and the supervisor sees "phone · m · code"; plus the earlier workforce flow |
+| Real email delivery through SMTP | not executed (no mail server here) |
+
+**Known limitations**
+- The AI assistant has no job-work tools yet.
+- Real email needs SMTP (`MAIL_BACKEND=smtp`); every employee needs an email address for phone check-in.
+- English only (Hindi/Marathi planned); no billing rates.
+- The inventory demo data still loads but is hidden.

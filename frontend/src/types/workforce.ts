@@ -16,7 +16,10 @@ export interface Employee extends EmpBrief {
   address?: string | null; notes?: string | null; login_email?: string | null; leave_balances?: LeaveBalance[];
 }
 
-export interface Ref { id: UUID; code: string; name: string; is_active: boolean; address?: string | null; department_id?: UUID | null; kind?: string }
+export interface Ref {
+  id: UUID; code: string; name: string; is_active: boolean; address?: string | null; department_id?: UUID | null; kind?: string;
+  latitude?: string | null; longitude?: string | null; radius_m?: number; location_check?: boolean;
+}
 export interface Team { id: UUID; code: string; name: string; department_id: UUID; department_name?: string; description?: string | null; is_active?: boolean; member_count?: number; members?: EmpBrief[] }
 export interface Holiday { id: UUID; holiday_date: string; name: string; work_location_id: UUID | null }
 
@@ -86,6 +89,7 @@ export interface AttendanceRecord {
   id: UUID; employee: EmpBrief; assignment_id: UUID | null; work_date: string; shift_name: string | null; scheduled_start: string | null; scheduled_end: string | null;
   check_in_at: string | null; check_out_at: string | null; check_in: string; check_out: string; scheduled: string; break_minutes: number; worked_minutes: number;
   late_minutes: number; early_leave_minutes: number; status: string; source: string; notes: string | null; updated_at: string;
+  code_verified?: boolean; check_in_distance_m?: number | null; check_in_accuracy_m?: number | null; check_out_distance_m?: number | null; flags?: string[];
 }
 export interface DaySheetRow { assignment_id: UUID; employee: EmpBrief; shift_id: UUID; shift_name: string; scheduled: string; start_at: string; end_at: string; source: string; live_status: string; record: AttendanceRecord | null }
 export interface Correction {

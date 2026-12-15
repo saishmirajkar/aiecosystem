@@ -1,5 +1,10 @@
 # Above Studio — Industrial AI Ecosystem
 
+> **Client branch: Yantirka Hydraulics.** Operations here is **job work** — customer DCs in,
+> jobs logged per worker per day, outward challans quoting the customer's DC number — and phone
+> check-in works only inside the factory area (location first, then an emailed code). Stores and
+> purchasing are hidden. See [`docs/yantirka/YANTIRKA_JOB_WORK.md`](docs/yantirka/YANTIRKA_JOB_WORK.md).
+
 > **YOUR ENTIRE BUSINESS. WITHIN REACH.** Every department. One intelligence.
 
 The foundation of an AI-powered ERP for mechanical and manufacturing companies: an ERP core,
@@ -110,6 +115,7 @@ docker-compose.yml · .env.example
 * [API specification](docs/api/API_SPECIFICATION.md) · live docs at `/api/docs`
 * [Agent architecture](docs/agents/AGENT_ARCHITECTURE.md)
 * [Workforce & shift management](docs/workforce/WORKFORCE_ARCHITECTURE.md)
+* [Yantirka: job work and factory check-in](docs/yantirka/YANTIRKA_JOB_WORK.md)
 * [Security architecture](docs/security/SECURITY_ARCHITECTURE.md)
 * [Deployment](docs/deployment/DEPLOYMENT.md) · [Testing](docs/testing/TESTING.md)
 * [Roadmap](docs/DEVELOPMENT_ROADMAP.md) · [Implementation log](docs/IMPLEMENTATION_LOG.md)

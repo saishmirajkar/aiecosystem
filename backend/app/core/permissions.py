@@ -72,6 +72,12 @@ PERMISSIONS: list[PermissionDef] = [
     P("workforce.config", "Configure shifts, teams, skills, leave and overtime policies", "workforce"),
     P("workforce.payroll", "View pay rates and create payroll exports", "workforce"),
     P("workforce.all_departments", "Access workforce data across all departments", "workforce"),
+    # Job work (customer material in on a DC, finished jobs out against the same DC)
+    P("jobwork.view", "View DCs, work done and dispatches", "jobwork"),
+    P("jobwork.inward", "Record inward DCs, customers and products", "jobwork"),
+    P("jobwork.log", "Log own finished jobs", "jobwork"),
+    P("jobwork.log.manage", "Log and correct finished jobs for any worker", "jobwork"),
+    P("jobwork.dispatch", "Create and cancel outward challans", "jobwork"),
 ]
 
 ALL_CODES: frozenset[str] = frozenset(p.code for p in PERMISSIONS)
@@ -98,6 +104,7 @@ DEFAULT_ROLES: dict[str, dict[str, object]] = {
             "inventory.adjust.approve", "inventory.reserve", "inventory.high_value",
             "purchasing.requisition.create", "purchasing.requisition.approve", "purchasing.po.create",
             "purchasing.po.approve", "purchasing.over_receipt", "approvals.view", "approvals.decide",
+            "jobwork.view", "jobwork.inward", "jobwork.log", "jobwork.log.manage", "jobwork.dispatch",
         ],
     },
     "inventory_manager": {
@@ -139,14 +146,15 @@ DEFAULT_ROLES: dict[str, dict[str, object]] = {
     "employee": {
         "name": "Employee",
         "description": "Self-service: own shifts, leave, overtime opportunities and attendance.",
-        "permissions": ["workforce.self", "ai.access"],
+        "permissions": ["workforce.self", "ai.access", "jobwork.log"],
     },
     "shift_manager": {
         "name": "Shift Manager",
         "description": "Schedules shifts, approves leave, runs the overtime marketplace and attendance for their departments.",
         "permissions": ["workforce.self", "workforce.view", "workforce.schedule", "workforce.leave.approve",
                         "workforce.overtime.manage", "workforce.attendance.manage", "workforce.overtime.approve",
-                        "ai.access", "departments.view", "approvals.view"],
+                        "ai.access", "departments.view", "approvals.view",
+                        "jobwork.view", "jobwork.inward", "jobwork.log", "jobwork.log.manage", "jobwork.dispatch"],
     },
     "hr_admin": {
         "name": "HR Administrator",
@@ -157,7 +165,8 @@ DEFAULT_ROLES: dict[str, dict[str, object]] = {
     "read_only": {
         "name": "Read-Only User",
         "description": "Can view inventory, purchasing and reports.",
-        "permissions": ["inventory.view", "purchasing.view", "reports.view", "company.view", "departments.view"],
+        "permissions": ["inventory.view", "purchasing.view", "reports.view", "company.view", "departments.view",
+                        "jobwork.view"],
     },
 }
 

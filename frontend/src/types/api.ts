@@ -26,7 +26,11 @@ export interface User {
   primary_department_id: UUID | null; warehouse_ids: UUID[];
 }
 
-export interface Me extends User { permissions: string[]; company: Company | null; employee_id?: UUID | null }
+export interface Me extends User {
+  permissions: string[]; company: Company | null; employee_id?: UUID | null;
+  /** Operations areas this installation shows: job work replaces stores and purchasing for job-work shops. */
+  features?: { inventory?: boolean; jobwork?: boolean };
+}
 
 export interface Role {
   id: UUID; code: string; name: string; description: string | null; is_system: boolean; permissions: string[]; user_count: number;

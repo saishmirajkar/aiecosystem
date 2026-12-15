@@ -132,6 +132,7 @@ class MeOut(UserOut):
     permissions: list[str]
     company: CompanyOut | None
     employee_id: uuid.UUID | None = None  # set when the login is linked to a workforce employee record
+    features: dict[str, bool] = {}  # which Operations areas this installation shows (job work replaces stores here)
 
 
 class LoginOut(Schema):

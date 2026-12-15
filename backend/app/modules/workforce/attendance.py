@@ -1,6 +1,7 @@
 """Attendance: supervisor recording, optional self check-in, corrections with approval, CSV import, absence marking.
 
-No location data is collected. Every change to an existing record leaves an attendance_corrections row
+Self check-in can be limited to the factory area (see gate.py); then only the distance from the factory point is stored,
+never coordinates. Every change to an existing record leaves an attendance_corrections row
 (supervisor edits are recorded as auto-approved corrections), so the history of a record is always visible.
 """
 from __future__ import annotations
@@ -158,10 +159,9 @@ def _who(db: Session, actor: Actor, scope: Scope, data: s.CheckIn) -> tuple[Empl
     return emp, AttendanceSource.SELF
 
 
-def check_in(db: Session, actor: Actor, scope: Scope, data: s.CheckIn) -> AttendanceRecord:
-    emp, source = _who(db, actor, scope, data)
-    now = utcnow()
-    a = _assignment(db, data.assignment_id) if data.assignment_id else _current_assignment(db, emp, now)
+def check_in_target(db: Session, emp: Employee, assignment_id: uuid.UUID | None, now: datetime) -> ShiftAssignment:
+    """The shift an employee can check in to right now (validated), and not already checked in."""
+    a = _assignment(db, assignment_id) if assignment_id else _current_assignment(db, emp, now)
     if a.employee_id != emp.id:
         raise ValidationFailed("That assignment belongs to someone else")
     if a.status != AssignmentStatus.ASSIGNED:
@@ -172,14 +172,33 @@ def check_in(db: Session, actor: Actor, scope: Scope, data: s.CheckIn) -> Attend
     if existing and existing.check_in_at:
         tz = company_tz(db)
         raise Conflict(f"Already checked in at {hm(existing.check_in_at, tz)}")
-    r = _apply(db, actor, a, check_in=now, check_out=None, break_minutes=None, status=None, source=source,
-               reason="Check-in", set_fields={"check_in_at"})
+    return a
+
+
+def save_check_in(db: Session, actor: Actor, emp: Employee, assignment_id: uuid.UUID | None, source: AttendanceSource) -> AttendanceRecord:
+    a = check_in_target(db, emp, assignment_id, utcnow())
+    return _apply(db, actor, a, check_in=utcnow(), check_out=None, break_minutes=None, status=None, source=source,
+                  reason="Check-in", set_fields={"check_in_at"})
+
+
+def check_in(db: Session, actor: Actor, scope: Scope, data: s.CheckIn) -> AttendanceRecord:
+    emp, source = _who(db, actor, scope, data)
+    if source == AttendanceSource.SELF:
+        from app.modules.workforce.gate import factory_area
+        if factory_area(db, emp) is not None:
+            raise PermissionDenied("Check in from inside the factory with the code sent to your email",
+                                   code="location_check_required")
+    r = save_check_in(db, actor, emp, data.assignment_id, source)
     audit(db, actor, "workforce.attendance.check_in", "attendance_record", r.id, {"source": source.value})
     return r
 
 
 def check_out(db: Session, actor: Actor, scope: Scope, data: s.CheckIn) -> AttendanceRecord:
     emp, source = _who(db, actor, scope, data)
+    verdict = None
+    if source == AttendanceSource.SELF:  # checking yourself out also has to happen inside the factory area
+        from app.modules.workforce.gate import check_location
+        verdict = check_location(db, emp, data, action="check out")
     now = utcnow()
     a = _assignment(db, data.assignment_id) if data.assignment_id else _current_assignment(db, emp, now, for_checkout=True)
     r = _record_for(db, a)
@@ -189,7 +208,14 @@ def check_out(db: Session, actor: Actor, scope: Scope, data: s.CheckIn) -> Atten
         raise Conflict("Already checked out")
     r = _apply(db, actor, a, check_in=r.check_in_at, check_out=now, break_minutes=None, status=None, source=source,
                reason="Check-out", set_fields={"check_out_at"})
-    audit(db, actor, "workforce.attendance.check_out", "attendance_record", r.id, {"source": source.value})
+    if verdict is not None:
+        _, dist, flags = verdict
+        r.check_out_distance_m = dist
+        r.check_out_accuracy_m = round(data.accuracy_m) if data.accuracy_m is not None else None
+        r.flags = sorted(set(r.flags or []) | {f"{f}_out" for f in flags})
+        db.flush()
+    audit(db, actor, "workforce.attendance.check_out", "attendance_record", r.id,
+          {"source": source.value, **({"distance_m": verdict[1]} if verdict else {})})
     return r
 
 
@@ -285,7 +311,9 @@ def record_out(db: Session, r: AttendanceRecord) -> dict[str, Any]:
             "check_out_at": r.check_out_at, "check_in": hm(r.check_in_at, tz), "check_out": hm(r.check_out_at, tz),
             "scheduled": f"{hm(r.scheduled_start, tz)}–{hm(r.scheduled_end, tz)}", "break_minutes": r.break_minutes,
             "worked_minutes": r.worked_minutes, "late_minutes": r.late_minutes, "early_leave_minutes": r.early_leave_minutes,
-            "status": r.status.value, "source": r.source.value, "notes": r.notes, "updated_at": r.updated_at}
+            "status": r.status.value, "source": r.source.value, "notes": r.notes, "updated_at": r.updated_at,
+            "code_verified": r.code_verified, "check_in_distance_m": r.check_in_distance_m,
+            "check_in_accuracy_m": r.check_in_accuracy_m, "check_out_distance_m": r.check_out_distance_m, "flags": r.flags or []}
 
 
 def list_records(db: Session, scope: Scope, *, date_from: date, date_to: date, employee_id: uuid.UUID | None = None,
