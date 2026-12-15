@@ -246,7 +246,8 @@ their user's departments plus their direct reports; `workforce.all_departments` 
 Nobody approves their own leave, attendance correction or overtime.
 
 ## 11. Module switcher (UI)
-ERP and Workforce are one application with one login. Users who can open both see an **ERP | Workforce**
+Operations (inventory, purchasing, production) and Workforce are one ERP application with one login. Users who can
+open both see an **Operations | Workforce**
 switch in the header; the sidebar then shows only that module's menus. AI Command Center, Approvals and
 Settings are shared and appear in both. Switching returns you to the last page you used in that module
 (remembered in the browser). Users with access to only one module see no switch. Employees with
