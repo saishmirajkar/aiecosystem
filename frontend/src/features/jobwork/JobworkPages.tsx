@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { DataTable } from "@/components/ui/data-table";
 import { ConfirmDialog, Dialog, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/overlay";
 import { EmptyState, ErrorState, PageHeader, SearchInput, Stat } from "@/components/ui/page";
-import { Badge, Button, buttonVariants, Card, CardHeader, Field, Input, Select, Skeleton, Textarea } from "@/components/ui/primitives";
+import { Badge, Button, buttonVariants, Card, CardHeader, Checkbox, Field, Input, Select, Skeleton, Textarea } from "@/components/ui/primitives";
 import { useAuth } from "@/hooks/auth";
 import { useDebounced } from "@/hooks/data";
 import { useAction } from "@/hooks/mutation";
@@ -375,7 +375,10 @@ export function InwardPage() {
             return (
               <div key={i} className={cn("grid gap-3 rounded-lg border border-line p-3 sm:items-end", canTarget ? "sm:grid-cols-[1fr_7rem_6rem_6rem_auto]" : "sm:grid-cols-[1fr_8rem_7rem_auto]")}>
                 <Field label="Final product" htmlFor={`in-p${i}`}>
-                  <Select id={`in-p${i}`} value={l.product_id} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, product_id: e.target.value } : x)))}>
+                  <Select id={`in-p${i}`} value={l.product_id} onChange={(e) => {
+                    const np = byId.get(e.target.value);
+                    setLines(lines.map((x, j) => (j === i ? { ...x, product_id: e.target.value, target: np?.target_jobs_per_hour ? String(Number(np.target_jobs_per_hour)) : "" } : x)));
+                  }}>
                     <option value="">{f.customer_id ? "Choose product" : "Choose the customer first"}</option>
                     {products.data?.map((pp) => <option key={pp.id} value={pp.id}>{pp.name}{pp.raw_material ? ` (from ${pp.raw_material})` : ""}</option>)}
                   </Select>
@@ -385,7 +388,7 @@ export function InwardPage() {
                 <Field label="Jobs" htmlFor={`in-j${i}`} hint={p && Number(p.jobs_per_unit) !== 1 ? `${qty(p.jobs_per_unit)} per ${p.unit}` : undefined}>
                   <Input id={`in-j${i}`} inputMode="numeric" placeholder={jobs ? String(jobs) : ""} value={l.jobs_expected}
                     onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, jobs_expected: e.target.value } : x)))} /></Field>
-                {canTarget && <Field label="Jobs / hour" htmlFor={`in-t${i}`}>
+                {canTarget && <Field label="Jobs / hour" htmlFor={`in-t${i}`} hint={p?.target_jobs_per_hour && l.target === String(Number(p.target_jobs_per_hour)) ? "From product" : undefined}>
                   <Input id={`in-t${i}`} type="number" min={0} inputMode="decimal" placeholder="Target" value={l.target}
                     onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, target: e.target.value } : x)))} /></Field>}
                 <Button variant="ghost" size="icon" aria-label="Remove line" disabled={lines.length === 1} onClick={() => setLines(lines.filter((_, j) => j !== i))}><Trash2 /></Button>
@@ -435,13 +438,20 @@ export function CustomerDialog({ customer, onClose, onSaved }: { customer?: JobC
 
 export function ProductDialog({ product, customerId, onClose, onSaved }: { product?: JobProduct; customerId?: string; onClose: () => void; onSaved?: (p: JobProduct) => void }) {
   const customers = useCustomers();
+  const canTarget = useAuth().can("jobwork.targets");
   const [f, setF] = useState({ code: product?.code ?? "", name: product?.name ?? "", customer_id: product?.customer_id ?? customerId ?? "",
-    raw_material: product?.raw_material ?? "", unit: product?.unit ?? "PCS", jobs_per_unit: product ? String(Number(product.jobs_per_unit)) : "1", drawing_no: product?.drawing_no ?? "" });
+    raw_material: product?.raw_material ?? "", unit: product?.unit ?? "PCS", jobs_per_unit: product ? String(Number(product.jobs_per_unit)) : "1", drawing_no: product?.drawing_no ?? "",
+    target: product?.target_jobs_per_hour ? String(Number(product.target_jobs_per_hour)) : "" });
+  const [applyOpen, setApplyOpen] = useState(true);
+  const targetChanged = !!product && Number(f.target || 0) !== Number(product.target_jobs_per_hour ?? 0);
   const body = { name: f.name, customer_id: f.customer_id || null, raw_material: f.raw_material || null, unit: f.unit || "PCS",
-    jobs_per_unit: f.jobs_per_unit || "1", drawing_no: f.drawing_no || null };
+    jobs_per_unit: f.jobs_per_unit || "1", drawing_no: f.drawing_no || null,
+    ...(canTarget ? { target_jobs_per_hour: f.target || null } : {}),
+    ...(canTarget && targetChanged && f.target && applyOpen ? { apply_target_to_open_dcs: true } : {}) };
   const save = useAction(() => (product ? api.patch<JobProduct>(`/jobwork/products/${product.id}`, body)
     : api.post<JobProduct>("/jobwork/products", { ...body, code: f.code || codeFrom(f.name) })),
-  { success: "Product saved", invalidate: [["jw-products"]], onSuccess: (p) => { onSaved?.(p); onClose(); } });
+  { success: (p) => (p.target_applied_to_open_dc_lines ? `Product saved; target put on ${p.target_applied_to_open_dc_lines} open DC line${p.target_applied_to_open_dc_lines > 1 ? "s" : ""}` : "Product saved"),
+    invalidate: [["jw-products"], ["jw-dcs"], ["jw-dc"], ["wf-wages"]], onSuccess: (p) => { onSaved?.(p); onClose(); } });
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} title={product ? "Edit product" : "New product"} description="The final product you make from the customer's raw material."
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={save.isPending} disabled={!f.name.trim()} onClick={() => save.mutate(undefined)}>Save</Button></>}>
@@ -454,6 +464,12 @@ export function ProductDialog({ product, customerId, onClose, onSaved }: { produ
         <Field label="Material comes in" htmlFor="pr-u" hint="PCS, BAR, KG…"><Input id="pr-u" value={f.unit} onChange={(e) => setF({ ...f, unit: e.target.value.toUpperCase() })} /></Field>
         <Field label="Jobs per unit" htmlFor="pr-j" hint="1 piece = 1 job; 1 bar = 4 jobs…"><Input id="pr-j" inputMode="decimal" value={f.jobs_per_unit} onChange={(e) => setF({ ...f, jobs_per_unit: e.target.value })} /></Field>
         <Field label="Drawing number" htmlFor="pr-d"><Input id="pr-d" value={f.drawing_no} onChange={(e) => setF({ ...f, drawing_no: e.target.value })} /></Field>
+        {canTarget ? <Field label="Jobs per hour (target)" htmlFor="pr-t"
+            hint={Number(f.target) > 0 ? `About ${Math.round(600 / Number(f.target)) / 10} min a job. New DCs of this product get it; you can still change it on one DC.` : "Used for efficiency. New DCs of this product get it."}>
+            <Input id="pr-t" type="number" min={0} inputMode="decimal" value={f.target} onChange={(e) => setF({ ...f, target: e.target.value })} /></Field>
+          : product?.target_jobs_per_hour && <Field label="Jobs per hour (target)" hint="Set by the owner"><div className="num py-2">{qty(product.target_jobs_per_hour)}</div></Field>}
+        {canTarget && targetChanged && Number(f.target) > 0 && <div className="sm:col-span-2">
+          <Checkbox label="Also put it on open DCs of this product that have no target yet" checked={applyOpen} onChange={(e) => setApplyOpen(e.target.checked)} /></div>}
         {!product && <Field label="Short code" htmlFor="pr-code" hint="Leave empty to make one from the name"><Input id="pr-code" value={f.code} placeholder={f.name ? codeFrom(f.name) : ""} onChange={(e) => setF({ ...f, code: e.target.value })} /></Field>}
       </div>
     </Dialog>
@@ -491,6 +507,7 @@ export function MastersPage() {
                 { key: "r", header: "Raw material", hideBelow: "sm", cell: (r) => r.raw_material ?? "—" },
                 { key: "c", header: "Customer", hideBelow: "md", cell: (r) => r.customer_name ?? "Any" },
                 { key: "j", header: "Jobs per unit", align: "right", cell: (r) => <span className="num">{qty(r.jobs_per_unit)} / {r.unit}</span> },
+                { key: "t", header: "Jobs / hour", align: "right", cell: (r) => r.target_jobs_per_hour ? <span className="num">{qty(r.target_jobs_per_hour)}</span> : <span className="text-xs text-muted">No target</span> },
               ]} /></Card>
         </TabsContent>
       </Tabs>

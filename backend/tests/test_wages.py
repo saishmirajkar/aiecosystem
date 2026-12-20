@@ -108,3 +108,38 @@ def test_wages_and_efficiency_from_attendance_and_jobs(wf: Factory):
     day = next(x for x in det["days"] if x["date"] == str(d))
     assert day["efficiency_pct"] == 80 and day["check_in"] == "08:00" and day["jobs"][0]["dc_number"] == "W-1"
     assert next(x for x in det["days"] if x["date"] != str(d))["not_measured_reason"] == "Some jobs have no target"
+
+
+def test_product_default_target_goes_onto_new_dcs(wf: Factory):
+    acme = wf.post("/jobwork/customers", {"code": "ACME2", "name": "Acme Two"}, wf.mgr)
+    # only the super admin may set a product's jobs per hour
+    r = wf.c.post(f"{API}/jobwork/products", headers=wf.mgr, json={"code": "PIN25", "name": "Pivot pin", "target_jobs_per_hour": "12"})
+    assert r.status_code == 403
+    pin = wf.post("/jobwork/products", {"code": "PIN25", "name": "Pivot pin"}, wf.mgr)
+    assert pin["target_jobs_per_hour"] is None
+    body = {"customer_id": acme["id"], "dc_number": "P-1", "lines": [{"product_id": pin["id"], "qty_received": "100"}]}
+    old = wf.post("/jobwork/dcs", body, wf.mgr, extra=key())  # open DC from before the default
+    assert old["lines"][0]["target_jobs_per_hour"] is None
+    assert wf.c.patch(f"{API}/jobwork/products/{pin['id']}", headers=wf.mgr, json={"target_jobs_per_hour": "12"}).status_code == 403
+    # a manager can still edit other fields; sending the unchanged target is fine
+    assert wf.c.patch(f"{API}/jobwork/products/{pin['id']}", headers=wf.mgr, json={"drawing_no": "D-7"}).status_code == 200
+
+    p = wf.c.patch(f"{API}/jobwork/products/{pin['id']}", headers=wf.admin,
+                   json={"target_jobs_per_hour": "12", "apply_target_to_open_dcs": True}).json()
+    assert Decimal(p["target_jobs_per_hour"]) == 12 and p["target_applied_to_open_dc_lines"] == 1
+    assert Decimal(wf.get(f"/jobwork/dcs/{old['id']}", wf.admin)["lines"][0]["target_jobs_per_hour"]) == 12
+
+    # a new DC takes the default, even when entered by a manager
+    new = wf.post("/jobwork/dcs", {**body, "dc_number": "P-2"}, wf.mgr, extra=key())
+    assert Decimal(new["lines"][0]["target_jobs_per_hour"]) == 12
+    same = wf.post("/jobwork/dcs", {**body, "dc_number": "P-3", "lines": [{**body["lines"][0], "target_jobs_per_hour": "12"}]}, wf.mgr, extra=key())
+    assert Decimal(same["lines"][0]["target_jobs_per_hour"]) == 12
+    # a different number on one DC still needs the super admin
+    other = {**body, "dc_number": "P-4", "lines": [{**body["lines"][0], "target_jobs_per_hour": "15"}]}
+    assert wf.c.post(f"{API}/jobwork/dcs", headers={**wf.mgr, "Idempotency-Key": key()["Idempotency-Key"]}, json=other).status_code == 403
+    assert Decimal(wf.post("/jobwork/dcs", other, wf.admin, extra=key())["lines"][0]["target_jobs_per_hour"]) == 15
+    # lines that already had a target are not overwritten when the default changes
+    p = wf.c.patch(f"{API}/jobwork/products/{pin['id']}", headers=wf.admin,
+                   json={"target_jobs_per_hour": "20", "apply_target_to_open_dcs": True}).json()
+    assert p["target_applied_to_open_dc_lines"] == 0
+    assert Decimal(wf.get(f"/jobwork/dcs/{new['id']}", wf.admin)["lines"][0]["target_jobs_per_hour"]) == 12

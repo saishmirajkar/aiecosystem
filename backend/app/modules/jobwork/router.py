@@ -86,7 +86,8 @@ def create_product(data: s.JobProductIn, db: DB, actor: Actor = Depends(INWARD))
 
 @router.patch("/products/{product_id}")
 def update_product(product_id: uuid.UUID, data: s.JobProductUpdate, db: DB, actor: Actor = Depends(INWARD)) -> dict:
-    return ok(db, svc.product_out(svc.update_product(db, actor, product_id, data)))
+    p, applied = svc.update_product(db, actor, product_id, data)
+    return ok(db, {**svc.product_out(p), "target_applied_to_open_dc_lines": applied})
 
 
 # ------------------------------------------------------------------ inward DCs

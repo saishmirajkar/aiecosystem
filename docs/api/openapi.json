@@ -19627,6 +19627,22 @@
               }
             ],
             "title": "Drawing No"
+          },
+          "target_jobs_per_hour": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100000.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Jobs Per Hour"
           }
         },
         "additionalProperties": false,
@@ -19727,6 +19743,27 @@
               }
             ],
             "title": "Is Active"
+          },
+          "target_jobs_per_hour": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100000.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Jobs Per Hour"
+          },
+          "apply_target_to_open_dcs": {
+            "type": "boolean",
+            "title": "Apply Target To Open Dcs",
+            "default": false
           }
         },
         "additionalProperties": false,

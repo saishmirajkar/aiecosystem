@@ -242,3 +242,13 @@ the timing, tick the other days, save. No templates or patterns have to be set u
   target; wages page and day view).
 - Not done: existing employees have no daily wage until someone sets it (the page warns and uses their hourly rate if
   they have one). The wages page is an estimate from attendance; payroll export still pays approved overtime records only.
+
+### Jobs-per-hour default on products (2026-12-21)
+- `jw_products.target_jobs_per_hour` (migration `yh03`). The super admin sets it once in Customers & products;
+  every new DC line of that product copies it (also when a supervisor enters the DC). A different number on one DC
+  still needs `jobwork.targets`.
+- Saving a new default can also fill open DC lines of that product that have no target yet (checkbox, ticked by
+  default). Lines that already have a target are not changed. The count is shown after saving and audited.
+- Products list shows a "Jobs / hour" column; Inward DC fills the box from the product.
+- Tests: `test_product_default_target_goes_onto_new_dcs`, two `ProductDialog` tests. Backend wages/jobwork/migrations
+  16 passed; frontend 29 passed; `tsc` clean. Checked in the browser on the demo data, then reset the demo targets.

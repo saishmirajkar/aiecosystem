@@ -31,11 +31,11 @@ Rules and screens: [`docs/yantirka/YANTIRKA_JOB_WORK.md`](../yantirka/YANTIRKA_J
 |---|---|---|---|
 | GET | `/jobwork/dashboard` | `jobwork.view` | owner overview |
 | GET | `/jobwork/me` | `jobwork.log` | employee's open DCs, today's entries, week |
-| GET · POST · PATCH | `/jobwork/customers` · `/jobwork/products` | view · `jobwork.inward` | |
+| GET · POST · PATCH | `/jobwork/customers` · `/jobwork/products` | view · `jobwork.inward` | products carry `target_jobs_per_hour` (default jobs per hour for new DCs); setting or changing it needs `jobwork.targets`. `PATCH` with `apply_target_to_open_dcs: true` also puts it on open DC lines of the product that have none, and returns `target_applied_to_open_dc_lines` |
 | GET · POST | `/jobwork/dcs` | view · `jobwork.inward` | create takes **Idempotency-Key**; `409 dc_exists` (per customer, case-insensitive) |
 | GET · PATCH · DELETE | `/jobwork/dcs/{id}` | view · `jobwork.inward` | delete only while untouched |
 | PATCH | `/jobwork/dc-lines/{id}` | `jobwork.inward` | correction with reason; never below jobs already used |
-| PUT | `/jobwork/dc-lines/{id}/target` | `jobwork.targets` (super admin only by default) | `{target_jobs_per_hour: "12" \| null}`; returns the DC. Lines on `POST /jobwork/dcs` may also carry `target_jobs_per_hour`, which needs the same permission |
+| PUT | `/jobwork/dc-lines/{id}/target` | `jobwork.targets` (super admin only by default) | `{target_jobs_per_hour: "12" \| null}`; returns the DC. Lines on `POST /jobwork/dcs` may carry `target_jobs_per_hour`; without one they take the product's default. A number different from the product's default needs the same permission |
 | GET | `/jobwork/open-lines?customer_id=&for_dispatch=` | any job-work permission | |
 | GET · POST | `/jobwork/logs` | `jobwork.log` / `jobwork.log.manage` | create takes **Idempotency-Key**; `409 more_than_left`; workers: today, own |
 | PATCH · POST | `/jobwork/logs/{id}` · `/jobwork/logs/{id}/delete` | owner today / `jobwork.log.manage` | reason required; `409 already_dispatched` |

@@ -9,6 +9,10 @@ export interface JobCustomer {
 export interface JobProduct {
   id: UUID; code: string; name: string; customer_id: UUID | null; customer_name: string | null; raw_material: string | null;
   unit: string; jobs_per_unit: string; drawing_no: string | null; is_active: boolean;
+  /** Default jobs per hour, copied onto new DC lines of this product (set by the super admin). */
+  target_jobs_per_hour: string | null;
+  /** Only in the response to an edit: open DC lines that took the new target. */
+  target_applied_to_open_dc_lines?: number;
 }
 
 export interface DcTotals { jobs_expected: number; finished: number; scrapped: number; dispatched: number; returned: number; to_make: number; ready: number }

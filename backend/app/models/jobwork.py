@@ -49,7 +49,8 @@ class JobCustomer(UUIDPk, Timestamps, Authored, Base):
 class JobProduct(UUIDPk, Timestamps, Authored, Base):
     """The final product made from the customer's raw material, e.g. "Hydraulic cylinder rod 40 mm"."""
     __tablename__ = "jw_products"
-    __table_args__ = (CheckConstraint("jobs_per_unit > 0", name="jobs_per_unit_positive"),)
+    __table_args__ = (CheckConstraint("jobs_per_unit > 0", name="jobs_per_unit_positive"),
+                      CheckConstraint("target_jobs_per_hour IS NULL OR target_jobs_per_hour > 0", name="target_positive"))
     code: Mapped[str] = mapped_column(String(30), unique=True)
     name: Mapped[str] = mapped_column(String(200))
     customer_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("jw_customers.id"))
@@ -57,6 +58,8 @@ class JobProduct(UUIDPk, Timestamps, Authored, Base):
     unit: Mapped[str] = mapped_column(String(20), default="PCS")
     jobs_per_unit: Mapped[Decimal] = mapped_column(Numeric(12, 4), default=Decimal("1"))
     drawing_no: Mapped[str | None] = mapped_column(String(100))
+    # default jobs per hour, copied onto new DC lines of this product; set by the super admin
+    target_jobs_per_hour: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     customer: Mapped[JobCustomer | None] = relationship(lazy="joined")
 

@@ -1,8 +1,10 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { toast } from "sonner";
 import { GateCheckIn } from "@/features/jobwork/EmployeeWork";
-import { DcBar } from "@/features/jobwork/JobworkPages";
-import { mockFetch, renderApp } from "./utils";
+import { DcBar, ProductDialog } from "@/features/jobwork/JobworkPages";
+import type { JobProduct } from "@/types/jobwork";
+import { ME, mockFetch, renderApp } from "./utils";
 
 describe("DcBar", () => {
   it("describes the whole DC balance for screen readers", () => {
@@ -57,5 +59,44 @@ describe("GateCheckIn", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Check in" }));
     expect(await screen.findByText(/about 1066 m from Yantirka factory/)).toBeInTheDocument();
     expect(screen.queryByLabelText("6-digit code")).not.toBeInTheDocument();
+  });
+});
+
+describe("ProductDialog", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const PIN: JobProduct = { id: "p1", code: "PIN25", name: "Pivot pin 25 mm", customer_id: null, customer_name: null, raw_material: null,
+    unit: "PCS", jobs_per_unit: "1.0000", drawing_no: null, is_active: true, target_jobs_per_hour: null };
+
+  it("lets the owner set jobs per hour once on the product and fill open DCs", async () => {
+    const ok = vi.spyOn(toast, "success");
+    const calls = mockFetch({
+      "GET /auth/session": () => ({ authenticated: true, user: { ...ME, permissions: ["jobwork.view", "jobwork.inward", "jobwork.targets"] } }),
+      "GET /jobwork/customers": () => [],
+      "PATCH /jobwork/products/p1": () => ({ ...PIN, target_jobs_per_hour: "12.00", target_applied_to_open_dc_lines: 3 }),
+    });
+    renderApp(<ProductDialog product={PIN} onClose={() => {}} />);
+    const d = await screen.findByRole("dialog");
+    await userEvent.type(await within(d).findByLabelText("Jobs per hour (target)"), "12");
+    expect(within(d).getByText(/About 5 min a job/)).toBeInTheDocument();
+    expect(within(d).getByRole("checkbox", { name: /Also put it on open DCs/ })).toBeChecked();
+    await userEvent.click(within(d).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PATCH")).toBe(true));
+    expect(calls.find((c) => c.method === "PATCH")!.body).toMatchObject({ target_jobs_per_hour: "12", apply_target_to_open_dcs: true });
+    await waitFor(() => expect(ok).toHaveBeenCalledWith("Product saved; target put on 3 open DC lines"));
+  });
+
+  it("does not send a target for people who cannot set one", async () => {
+    const calls = mockFetch({
+      "GET /auth/session": () => ({ authenticated: true, user: { ...ME, permissions: ["jobwork.view", "jobwork.inward"] } }),
+      "GET /jobwork/customers": () => [],
+      "PATCH /jobwork/products/p1": () => ({ ...PIN, target_jobs_per_hour: "12.00" }),
+    });
+    renderApp(<ProductDialog product={{ ...PIN, target_jobs_per_hour: "12.00" }} onClose={() => {}} />);
+    const d = await screen.findByRole("dialog");
+    expect(await within(d).findByText("Set by the owner")).toBeInTheDocument();
+    expect(within(d).queryByRole("spinbutton", { name: /Jobs per hour/ })).toBeNull();
+    await userEvent.click(within(d).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PATCH")).toBe(true));
+    expect(calls.find((c) => c.method === "PATCH")!.body).not.toHaveProperty("target_jobs_per_hour");
   });
 });

@@ -65,7 +65,8 @@ Counters on the DC line are kept in step with logs and challans inside the same 
 Cancelling a challan reverses its counters and reopens the DC. Its number is never reused.
 
 Migration `yh02` adds `jw_inward_dc_lines.target_jobs_per_hour` (optional, > 0) and
-`employees.daily_wage` (optional, ≥ 0).
+`employees.daily_wage` (optional, ≥ 0). Migration `yh03` adds `jw_products.target_jobs_per_hour`: the product's
+default, copied onto each new DC line of that product unless a different number is typed for that DC.
 
 Workforce additions:
 
@@ -116,6 +117,7 @@ Check-out: location checked again (no code); distance stored.
 | | **Dispatch** · **New challan** | pick a customer, "All" fills what is ready; return unworked pieces with reason; printable challan quoting the customer's DC numbers |
 | | **Output report** | jobs per worker per DC per day, days without check-in; CSV |
 | | **Customers & products** | masters; jobs per unit |
+| Owner (super admin) | Customers & products · product · **Jobs per hour (target)** | set once per product; new DCs get it. Saving a new number can also fill open DCs of that product that have no target yet (ticked by default); lines that already have a target are left alone |
 | Owner (super admin) | DC detail · **Target / hour** | how many jobs an hour each DC line should take; drives efficiency on Workforce → Wages & efficiency. Can also be typed on Inward DC |
 | Employee (phone) | **Home** | check in / out (location + emailed code) |
 | | **Work** | tap a DC, type jobs (+5/+10/+20/+50), optional spoiled with reason; today's entries; this week's chart |
@@ -137,7 +139,8 @@ The Owner / Super Administrator has everything. `jobwork.targets` is held only b
 ## 6. API
 
 All under `/api/v1/jobwork` (see the catalogue in [`API_SPECIFICATION.md`](../api/API_SPECIFICATION.md)).
-Targets: `PUT /jobwork/dc-lines/{line_id}/target` (`{"target_jobs_per_hour": "12" | null}`).
+Targets: `PUT /jobwork/dc-lines/{line_id}/target` (`{"target_jobs_per_hour": "12" | null}`); product default:
+`target_jobs_per_hour` and `apply_target_to_open_dcs` on `POST/PATCH /jobwork/products`.
 Check-in: `GET /attendance/check-in/status`, `POST /attendance/check-in/start`,
 `POST /attendance/check-in/verify`; factory area: `PUT /workforce/locations/{id}/factory-area`.
 

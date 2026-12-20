@@ -11,7 +11,7 @@ from datetime import date, timedelta
 from decimal import ROUND_FLOOR, Decimal
 from typing import Any, Iterable
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -40,7 +40,8 @@ def customer_out(c: JobCustomer) -> dict[str, Any]:
 def product_out(p: JobProduct) -> dict[str, Any]:
     return {"id": p.id, "code": p.code, "name": p.name, "customer_id": p.customer_id,
             "customer_name": p.customer.name if p.customer else None, "raw_material": p.raw_material, "unit": p.unit,
-            "jobs_per_unit": p.jobs_per_unit, "drawing_no": p.drawing_no, "is_active": p.is_active}
+            "jobs_per_unit": p.jobs_per_unit, "drawing_no": p.drawing_no, "target_jobs_per_hour": p.target_jobs_per_hour,
+            "is_active": p.is_active}
 
 
 def line_out(ln: InwardDCLine) -> dict[str, Any]:
@@ -117,6 +118,8 @@ def create_product(db: Session, actor: Actor, data: s.JobProductIn) -> JobProduc
     _unique(db, JobProduct, data.code, "Product")
     if data.customer_id:
         get(db, JobCustomer, data.customer_id, "Customer")
+    if data.target_jobs_per_hour is not None:
+        actor.require("jobwork.targets")
     p = JobProduct(**data.model_dump(), created_by=actor.user_id)
     db.add(p)
     db.flush()
@@ -124,14 +127,29 @@ def create_product(db: Session, actor: Actor, data: s.JobProductIn) -> JobProduc
     return p
 
 
-def update_product(db: Session, actor: Actor, pid: uuid.UUID, data: s.JobProductUpdate) -> JobProduct:
+def update_product(db: Session, actor: Actor, pid: uuid.UUID, data: s.JobProductUpdate) -> tuple[JobProduct, int]:
+    """Returns the product and how many open DC lines got its new target (0 unless asked)."""
     p = get(db, JobProduct, pid, "Product")
-    changes = diff(p, data.model_dump(exclude_unset=True))
+    fields = data.model_dump(exclude_unset=True, exclude={"apply_target_to_open_dcs"})
+    if "target_jobs_per_hour" in fields and fields["target_jobs_per_hour"] != p.target_jobs_per_hour:
+        actor.require("jobwork.targets")
+    if data.apply_target_to_open_dcs:
+        actor.require("jobwork.targets")
+    changes = diff(p, fields)
     p.updated_by = actor.user_id
     db.flush()
+    applied = 0
+    if data.apply_target_to_open_dcs and p.target_jobs_per_hour is not None:
+        open_dcs = select(InwardDC.id).where(InwardDC.status == DcStatus.OPEN)
+        applied = db.execute(update(InwardDCLine)
+                             .where(InwardDCLine.product_id == p.id, InwardDCLine.target_jobs_per_hour.is_(None),
+                                    InwardDCLine.dc_id.in_(open_dcs))
+                             .values(target_jobs_per_hour=p.target_jobs_per_hour)
+                             .execution_options(synchronize_session="fetch")).rowcount or 0
+        changes["applied_to_open_dc_lines"] = applied
     db.refresh(p)
     audit(db, actor, "jobwork.product.update", "jw_product", p.id, changes)
-    return p
+    return p, applied
 
 
 def get(db: Session, model, obj_id: uuid.UUID, label: str):
@@ -163,10 +181,12 @@ def create_dc(db: Session, actor: Actor, data: s.DcIn) -> InwardDC:
                   received_on=data.received_on or today(db), vehicle_no=data.vehicle_no, notes=data.notes, created_by=actor.user_id)
     if dc.received_on > today(db):
         raise ValidationFailed("Received date cannot be in the future")
-    if any(ln.target_jobs_per_hour is not None for ln in data.lines):
-        actor.require("jobwork.targets")
     for i, ln in enumerate(data.lines, start=1):
         product = get(db, JobProduct, ln.product_id, "Product")
+        # a line without a target takes the product's default; typing a different one needs jobwork.targets
+        target = ln.target_jobs_per_hour if ln.target_jobs_per_hour is not None else product.target_jobs_per_hour
+        if ln.target_jobs_per_hour is not None and ln.target_jobs_per_hour != product.target_jobs_per_hour:
+            actor.require("jobwork.targets")
         if not product.is_active:
             raise InvalidState(f"Product {product.name} is inactive")
         if product.customer_id and product.customer_id != customer.id:
@@ -174,7 +194,7 @@ def create_dc(db: Session, actor: Actor, data: s.DcIn) -> InwardDC:
         jobs = ln.jobs_expected or _jobs_for(product, ln.qty_received)
         dc.lines.append(InwardDCLine(line_no=i, product_id=product.id, product=product, qty_received=ln.qty_received, unit=product.unit,
                                      raw_material=ln.raw_material or product.raw_material, jobs_expected=jobs,
-                                     target_jobs_per_hour=ln.target_jobs_per_hour))
+                                     target_jobs_per_hour=target))
     db.add(dc)
     try:
         with db.begin_nested():

@@ -126,7 +126,8 @@ changes the daily wage. Wage amounts are never written into the audit diff, only
   overtime hours (default: after 9 h a day or 48 h a week, and all hours on a weekly off or holiday) at the policy
   multiplier (default 2×), plus any night allowance. This is an estimate from attendance; payroll export still
   pays only approved overtime records.
-* **Efficiency.** The super admin sets **jobs per hour** on each DC line (`jobwork.targets`). For a day,
+* **Efficiency.** The super admin sets **jobs per hour** once per product (Customers & products), which new DC
+  lines copy, and can change it on a single DC line (`jobwork.targets`). For a day,
   standard time = Σ jobs ÷ target, efficiency = standard time ÷ hours worked. A day counts only when the person
   has hours, logged jobs, and every line they logged that day has a target; other days are listed with the
   reason ("No hours recorded this day", "Some jobs have no target") and left out of the total. 100 % or more is

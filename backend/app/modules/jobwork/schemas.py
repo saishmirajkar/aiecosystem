@@ -39,6 +39,7 @@ class JobProductIn(InputSchema):
     unit: str = Field("PCS", min_length=1, max_length=20)
     jobs_per_unit: Decimal = Field(Decimal("1"), gt=0, le=100000, max_digits=12, decimal_places=4)
     drawing_no: str | None = Field(None, max_length=100)
+    target_jobs_per_hour: Decimal | None = Field(None, gt=0, le=100_000, max_digits=10, decimal_places=2)  # needs jobwork.targets
 
 
 class JobProductUpdate(InputSchema):
@@ -49,6 +50,9 @@ class JobProductUpdate(InputSchema):
     jobs_per_unit: Decimal | None = Field(None, gt=0, le=100000, max_digits=12, decimal_places=4)
     drawing_no: str | None = Field(None, max_length=100)
     is_active: bool | None = None
+    target_jobs_per_hour: Decimal | None = Field(None, gt=0, le=100_000, max_digits=10, decimal_places=2)  # needs jobwork.targets
+    # also put the new target on lines of open DCs of this product that have no target yet
+    apply_target_to_open_dcs: bool = False
 
 
 class DcLineIn(InputSchema):
