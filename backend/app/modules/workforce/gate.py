@@ -28,7 +28,7 @@ from app.core.errors import InvalidState, NotFound, PermissionDenied, RateLimite
 from app.models import AttendanceCheckCode, AttendanceRecord, AttendanceSource, Employee, WorkLocation
 from app.modules.workforce import schemas as s
 from app.modules.workforce.core import Scope, company_tz, hm, require_me, workforce_policy
-from app.modules.workforce.notify import EMAIL
+from app.modules.workforce.notify import EMAIL, explain_smtp_error
 
 log = logging.getLogger("above.attendance")
 
@@ -193,7 +193,7 @@ def send_code(channel: str, to: str, subject: str, body: str) -> None:
         try:
             EMAIL.send(to, subject, body)
         except Exception as exc:  # SMTP / network failure: tell the employee now, nothing is saved
-            log.warning("check-in code email failed: %s", exc)
+            log.warning("check-in code email failed: %s", explain_smtp_error(exc))
             raise InvalidState("The code email could not be sent. Try again, or ask your supervisor to mark you present.",
                                code="email_failed") from None
     else:  # development console backend: the code is written to the server log only

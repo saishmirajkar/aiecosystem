@@ -31,7 +31,7 @@ from app.modules.workforce import shifts as sh
 from app.modules.workforce import wages as wg
 from app.modules.workforce.core import company_tz, get_employee, get_scope, require_me
 from app.modules.workforce.eligibility import evaluate, window_for_shift
-from app.modules.workforce.notify import channel_statuses
+from app.modules.workforce.notify import EMAIL, channel_statuses, explain_smtp_error
 
 router = APIRouter(tags=["workforce"])
 ANY = require_any_permission("workforce.self", "workforce.view")
@@ -704,6 +704,26 @@ def check_in_verify(data: s.CodeVerify, db: DB, actor: Actor = Depends(require_p
         db.commit()  # keep the wrong-attempt count even though this request fails
         raise ValidationFailed(error, code="wrong_code")
     return ok(db, att.record_out(db, record))
+
+
+@router.post("/workforce/notification-channels/test-email")
+def send_test_email(db: DB, data: s.TestEmailIn | None = None, actor: Actor = Depends(CONFIG)) -> dict:
+    """Send one email through the configured mail server, so an admin can see check-in codes will arrive."""
+    from app.core.config import get_settings
+    from app.core.errors import InvalidState
+    to = str(data.to) if data and data.to else actor.email
+    if gate.email_channel() != "smtp":
+        raise InvalidState("Email is not connected yet: set MAIL_BACKEND=smtp and the SMTP_ settings on the server, then restart it",
+                           code="email_not_configured")
+    try:
+        EMAIL.send(to, "Above: test email", "This is a test from Above. If you can read it, check-in codes will reach your employees.\n")
+    except Exception as exc:
+        reason = explain_smtp_error(exc)
+        audit(db, actor, "workforce.email.test", "notification_channel", None, {"to": to, "ok": False, "reason": reason})
+        db.commit()
+        raise InvalidState(reason, code="email_failed") from None
+    audit(db, actor, "workforce.email.test", "notification_channel", None, {"to": to, "ok": True})
+    return ok(db, {"sent_to": to, "server": f"{get_settings().smtp_host}:{get_settings().smtp_port}"})
 
 
 @router.put("/workforce/locations/{location_id}/factory-area")

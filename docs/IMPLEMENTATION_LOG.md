@@ -252,3 +252,14 @@ the timing, tick the other days, save. No templates or patterns have to be set u
 - Products list shows a "Jobs / hour" column; Inward DC fills the box from the product.
 - Tests: `test_product_default_target_goes_onto_new_dcs`, two `ProductDialog` tests. Backend wages/jobwork/migrations
   16 passed; frontend 29 passed; `tsc` clean. Checked in the browser on the demo data, then reset the demo targets.
+
+### Emailed check-in codes ready for a real mail account (2026-12-21)
+- The code path already sent by SMTP; added what is needed to switch it on safely: SSL on port 465 (`SMTP_SSL`, automatic
+  for 465), plain-language SMTP errors (wrong password / App Password hint, server not reachable, sender refused; the
+  password is never included), and `POST /workforce/notification-channels/test-email` with a **Send a test email** box on
+  Workforce setup → Phone check-in.
+- Test `test_check_in_code_goes_out_by_real_email` runs a small SMTP server inside the test: the test email and the
+  check-in code travel over SMTP, the code is read back from the email and accepted, no code is shown on screen, a wrong
+  password gives a readable reason. Checked in the browser against a local mail server.
+- To go live: set `MAIL_BACKEND=smtp` and the `SMTP_*` / `MAIL_FROM` secrets where the backend runs, restart, send a test
+  email, and make sure each employee has a real email address.

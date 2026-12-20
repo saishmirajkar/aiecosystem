@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import smtplib
+import ssl
 import uuid
 from dataclasses import dataclass
 from datetime import timedelta
@@ -68,12 +69,36 @@ class EmailProvider:
         msg = EmailMessage()
         msg["From"], msg["To"], msg["Subject"] = s.mail_from, to, subject
         msg.set_content(body)
-        with smtplib.SMTP(s.smtp_host, s.smtp_port, timeout=20) as smtp:
-            if s.smtp_starttls:
-                smtp.starttls()
+        use_ssl = s.smtp_ssl if s.smtp_ssl is not None else s.smtp_port == 465
+        if use_ssl:
+            server: smtplib.SMTP = smtplib.SMTP_SSL(s.smtp_host, s.smtp_port, timeout=20, context=ssl.create_default_context())
+        else:
+            server = smtplib.SMTP(s.smtp_host, s.smtp_port, timeout=20)
+        with server as smtp:
+            if not use_ssl and s.smtp_starttls:
+                smtp.starttls(context=ssl.create_default_context())
             if s.smtp_username:
                 smtp.login(s.smtp_username, s.smtp_password or "")
             smtp.send_message(msg)
+
+
+def explain_smtp_error(exc: Exception) -> str:
+    """A plain reason for the admin; never includes the password."""
+    s = get_settings()
+    where = f"{s.smtp_host}:{s.smtp_port}"
+    if isinstance(exc, smtplib.SMTPAuthenticationError):
+        return ("The mail server refused the username or password. For Gmail, use an App Password "
+                "(Google account → Security → App passwords), not the normal password.")
+    if isinstance(exc, smtplib.SMTPSenderRefused):
+        return f"The mail server would not send from {s.mail_from}. Use the same address as SMTP_USERNAME in MAIL_FROM."
+    if isinstance(exc, smtplib.SMTPRecipientsRefused):
+        return "The mail server refused the recipient address."
+    if isinstance(exc, (ConnectionRefusedError, TimeoutError, OSError)) and not isinstance(exc, smtplib.SMTPException):
+        return (f"Could not reach the mail server at {where}. Check SMTP_HOST and SMTP_PORT; "
+                "some hosting providers block mail ports, so try 587 and 465.")
+    if isinstance(exc, ssl.SSLError):
+        return f"Secure connection to {where} failed. Use port 587 (STARTTLS) or 465 (SSL)."
+    return f"The mail server at {where} returned an error: {type(exc).__name__}."
 
 
 class NotConnectedProvider:

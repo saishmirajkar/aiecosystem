@@ -5,7 +5,7 @@ import uuid
 from datetime import date, datetime, time
 from decimal import Decimal
 
-from pydantic import Field, model_validator
+from pydantic import EmailStr, Field, model_validator
 
 from app.core.common import InputSchema
 from app.models import (
@@ -387,6 +387,10 @@ class CodeVerify(InputSchema):
     challenge_id: uuid.UUID
     code: str = Field(min_length=6, max_length=6, pattern=r"^[0-9]{6}$")
     device_id: str = Field(min_length=8, max_length=100)
+
+
+class TestEmailIn(InputSchema):
+    to: EmailStr | None = None  # default: the signed-in user's own address
 
 
 class FactoryAreaIn(InputSchema):

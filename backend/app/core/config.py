@@ -59,6 +59,8 @@ class Settings(BaseSettings):
     smtp_username: str | None = None
     smtp_password: str | None = None
     smtp_starttls: bool = True
+    # SSL from the first byte (SMTPS). Empty: on for port 465, off otherwise (587 uses STARTTLS).
+    smtp_ssl: bool | None = None
     mail_from: str = "Above <no-reply@localhost>"
     # Push and WhatsApp providers are not integrated yet; their adapters report "not connected".
     frontend_url: str = "http://localhost:5173"

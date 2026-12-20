@@ -405,3 +405,99 @@ def test_shared_phone_is_flagged(wf: Factory, monkeypatch):
     rec = wf.post("/attendance/check-in/verify", {"challenge_id": b["challenge_id"], "code": g.code(), "device_id": one_phone + "A"},
                   wf.h["B"], 201)
     assert rec["flags"] == ["shared_device"]
+
+
+# ------------------------------------------------------------------ the same check-in through a real SMTP conversation
+class MailSink:
+    """A tiny SMTP server on 127.0.0.1 that accepts one login and keeps every message it receives."""
+
+    def __init__(self, password: str = "app-password"):
+        import socketserver
+        import threading
+        sink = self
+        self.messages: list[str] = []
+        self.password = password
+
+        class Handler(socketserver.StreamRequestHandler):
+            def handle(self):
+                import base64
+                say = lambda line: self.wfile.write((line + "\r\n").encode())  # noqa: E731
+                say("220 sink ready")
+                while line := self.rfile.readline().decode().rstrip("\r\n"):
+                    cmd = line.split(" ", 1)[0].upper()
+                    if cmd in ("EHLO", "HELO"):
+                        say("250-sink"), say("250 AUTH PLAIN")
+                    elif cmd == "AUTH":
+                        _, user, pw = base64.b64decode(line.split()[2]).decode().split("\0")
+                        say("235 ok" if pw == sink.password else "535 5.7.8 bad credentials")
+                    elif cmd in ("MAIL", "RCPT", "RSET", "NOOP"):
+                        say("250 ok")
+                    elif cmd == "DATA":
+                        say("354 go")
+                        data = []
+                        while (row := self.rfile.readline().decode()) not in (".\r\n", ""):
+                            data.append(row)
+                        sink.messages.append("".join(data))
+                        say("250 queued")
+                    elif cmd == "QUIT":
+                        say("221 bye")
+                        return
+
+        self.server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Handler)
+        self.server.daemon_threads = True
+        self.port = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+def test_check_in_code_goes_out_by_real_email(wf: Factory, monkeypatch):
+    from app.core.config import get_settings
+    from app.modules.workforce import gate
+    real_send_code = gate.send_code
+    g = Gate(wf, monkeypatch)
+    monkeypatch.setattr(gate, "send_code", real_send_code)  # this test uses the real mail path
+    g.area()
+
+    # not connected yet: the test button says what to set
+    r = wf.c.post(f"{API}/workforce/notification-channels/test-email", headers=wf.hr, json={})
+    assert r.status_code == 409 and r.json()["error"]["code"] == "email_not_configured"
+
+    sink = MailSink()
+    try:
+        cfg = get_settings()
+        for k, v in {"mail_backend": "smtp", "smtp_host": "127.0.0.1", "smtp_port": sink.port, "smtp_username": "factory@yantirka.example.com",
+                     "smtp_password": "app-password", "smtp_starttls": False, "smtp_ssl": False,
+                     "mail_from": "Yantirka <factory@yantirka.example.com>"}.items():
+            monkeypatch.setattr(cfg, k, v)
+        chans = {c["channel"]: c for c in wf.get("/workforce/notification-channels", wf.hr)}
+        assert chans["email"]["connected"] is True
+
+        t = wf.post("/workforce/notification-channels/test-email", {"to": "owner@yantirka.example.com"}, wf.hr, 200)
+        assert t["sent_to"] == "owner@yantirka.example.com"
+        assert "To: owner@yantirka.example.com" in sink.messages[-1] and "Subject: Above: test email" in sink.messages[-1]
+
+        st = wf.get("/attendance/check-in/status", wf.h["A"])
+        assert st["email_channel"] == "smtp"
+        ch = g.start("A")
+        assert "dev_code" not in ch, "with real email the code is never shown on screen"
+        mail = sink.messages[-1]
+        assert "To: worker.a@yantirka.example.com" in mail and "From: Yantirka <factory@yantirka.example.com>" in mail
+        code = mail.split("Your check-in code is ")[1][:6]
+        assert code.isdigit()
+        rec = g.verify("A", ch, code)
+        assert rec["code_verified"] is True and rec["source"] == "self"
+
+        # a wrong password gives the admin a plain reason, and the worker a clear message with nothing saved
+        monkeypatch.setattr(cfg, "smtp_password", "normal-password")
+        bad = wf.c.post(f"{API}/workforce/notification-channels/test-email", headers=wf.hr, json={})
+        assert bad.status_code == 409 and "App Password" in bad.json()["error"]["message"]
+        assert "normal-password" not in bad.text
+        fail = g.start("B", status=409)
+        assert fail["error"]["code"] == "email_failed"
+        # only managers who configure Workforce may send test emails
+        assert wf.c.post(f"{API}/workforce/notification-channels/test-email", headers=wf.h["A"], json={}).status_code == 403
+    finally:
+        sink.close()

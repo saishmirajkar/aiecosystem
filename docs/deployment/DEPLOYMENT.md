@@ -74,4 +74,21 @@ internet access and contain no environment-specific certificates.
 - [ ] Database port not published (default compose does not publish it).
 - [ ] Regular `pg_dump` backups tested by restore.
 - [ ] Change the Super Administrator password after handover; create named admin accounts.
-- [ ] Configure SMTP before relying on self-service password reset (console backend logs nothing usable in production).
+- [ ] Configure SMTP before relying on self-service password reset or the emailed check-in codes (console backend logs nothing usable in production). See "Email (SMTP)" below.
+
+## Email (SMTP)
+Phone check-in sends a 6-digit code by email, straight away (no background worker needed). Set these as secrets /
+environment variables where the backend runs, then restart it:
+
+| Variable | Example | Notes |
+|---|---|---|
+| `MAIL_BACKEND` | `smtp` | `console` only logs emails (development) |
+| `SMTP_HOST` | `smtp.gmail.com` | Google Workspace and Gmail; Zoho `smtp.zoho.in`; Microsoft 365 `smtp.office365.com` |
+| `SMTP_PORT` | `587` | 587 = STARTTLS; 465 = SSL (picked automatically); `SMTP_SSL=true/false` overrides |
+| `SMTP_USERNAME` | `factory@yourcompany.com` | the mailbox that sends |
+| `SMTP_PASSWORD` | (secret) | Gmail needs an **App Password** (2-step verification on → Security → App passwords) |
+| `MAIL_FROM` | `Yantirka Hydraulics <factory@yourcompany.com>` | use the same address as `SMTP_USERNAME` |
+
+Check it in **Workforce → Workforce setup → Phone check-in → Send a test email**: the result says either "Sent to …" or
+the reason in plain words (wrong password, server not reachable, sender refused). The password is never shown or logged.
+Gmail allows about 500 emails a day on a personal account and 2,000 on Workspace: enough for one code per worker per shift.

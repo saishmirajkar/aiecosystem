@@ -11563,6 +11563,57 @@
         }
       }
     },
+    "/api/v1/workforce/notification-channels/test-email": {
+      "post": {
+        "tags": [
+          "workforce"
+        ],
+        "summary": "Send Test Email",
+        "description": "Send one email through the configured mail server, so an admin can see check-in codes will arrive.",
+        "operationId": "send_test_email_api_v1_workforce_notification_channels_test_email_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/TestEmailIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Data"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Send Test Email Api V1 Workforce Notification Channels Test Email Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workforce/locations/{location_id}/factory-area": {
       "put": {
         "tags": [
@@ -26132,6 +26183,25 @@
         "additionalProperties": false,
         "type": "object",
         "title": "TemplateUpdate"
+      },
+      "TestEmailIn": {
+        "properties": {
+          "to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "email"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "TestEmailIn"
       },
       "TitleIn": {
         "properties": {

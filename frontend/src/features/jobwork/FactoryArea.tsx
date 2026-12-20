@@ -28,6 +28,13 @@ export function FactoryAreaTab() {
     onError: (e) => setHint(errorMessage(e)),
   });
   const email = channels.data?.find((c) => c.channel === "email");
+  const { user } = useAuth();
+  const [testTo, setTestTo] = useState("");
+  const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const test = useAction(() => api.post<{ sent_to: string; server: string }>("/workforce/notification-channels/test-email", testTo.trim() ? { to: testTo.trim() } : {}), {
+    onSuccess: (r) => setTestResult({ ok: true, text: `Sent to ${r.sent_to}. Check that inbox (and spam). If it arrived, check-in codes will too.` }),
+    onError: (e) => setTestResult({ ok: false, text: errorMessage(e) }),
+  });
   const selfOn = policies.data?.find((p) => !p.department_id)?.allow_self_check_in;
   const map = f.latitude && f.longitude ? `https://www.openstreetmap.org/?mlat=${f.latitude}&mlon=${f.longitude}#map=18/${f.latitude}/${f.longitude}` : null;
   if (!locs.data?.length) return <Card className="p-5 text-sm text-muted">Add a work location (Skills &amp; roles tab) first, e.g. “Factory”.</Card>;
@@ -57,6 +64,16 @@ export function FactoryAreaTab() {
           <li className="flex items-start justify-between gap-2"><span>Self check-in switched on (Shift &amp; claim rules)</span>{selfOn ? <Badge tone="ok">On</Badge> : <Badge tone="warn">Off</Badge>}</li>
           <li className="flex items-start justify-between gap-2"><span>Factory email (SMTP) connected</span>
             {email?.connected ? <Badge tone="ok">Connected</Badge> : <Badge tone="warn">{email?.provider === "console" ? "Test mode" : "Not connected"}</Badge>}</li>
+          {email && !email.connected && <li className="text-xs text-muted">Codes are not emailed yet. The server needs <span className="font-mono">MAIL_BACKEND=smtp</span> and
+            the <span className="font-mono">SMTP_</span> settings of the factory's email account, then a restart.</li>}
+          {can("workforce.config") && <li className="space-y-2 rounded-lg border border-line p-3">
+            <div className="font-medium">Send a test email</div>
+            <div className="flex gap-2">
+              <Input aria-label="Test email address" type="email" placeholder={user?.email ?? "name@example.com"} value={testTo} onChange={(e) => setTestTo(e.target.value)} />
+              <Button size="sm" loading={test.isPending} disabled={!email?.connected} onClick={() => { setTestResult(null); test.mutate(undefined); }}>Send</Button>
+            </div>
+            {testResult && <p role="status" className={testResult.ok ? "text-xs text-ok" : "text-xs text-bad"}>{testResult.text}</p>}
+          </li>}
           <li>Each employee has an email address on their record. Without one, the supervisor marks them.</li>
         </ul>
         <p className="mt-4 text-xs text-muted">Privacy: the phone's location is read once, when they tap Check in or Check out. Only the distance from this point is stored, never where they were.</p>

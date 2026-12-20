@@ -158,4 +158,5 @@ loads but is hidden.
 - The AI assistant does not know about job work yet (it still has its inventory and workforce tools).
 - English only; Hindi and Marathi screens are planned.
 - No billing rates or job-work invoices.
-- Email must be configured (SMTP) before phone check-in can be used for real.
+- Email must be configured (SMTP, see `docs/deployment/DEPLOYMENT.md` → "Email (SMTP)") before phone check-in can be used
+  for real. Workforce setup → Phone check-in has a "Send a test email" button to confirm it.
