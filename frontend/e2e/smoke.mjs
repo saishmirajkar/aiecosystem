@@ -176,6 +176,10 @@ async function workforceFlow() {
   const notified = (await api(mgr.page, `/overtime/opportunities/${oppId}`)).body.recipients?.[0]?.notified ?? 0;
   check(notified >= 1, `[workforce] eligible employees notified (${notified})`);
   await mgr.page.goto(`${BASE}/workforce/schedule`);
+  await mgr.page.getByRole("grid", { name: "Roster" }).waitFor();
+  check(await mgr.page.getByRole("button", { name: "From patterns" }).count() === 0, "[workforce] the schedule opens on the roster, with no template steps");
+  await shot(mgr.page, "manager_roster", true);
+  await mgr.page.getByRole("button", { name: "Shifts", exact: true }).click();
   await mgr.page.getByText(/positions?, \d+ vacant/).waitFor();
   await shot(mgr.page, "manager_schedule", true);
 

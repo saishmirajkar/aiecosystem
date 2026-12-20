@@ -238,8 +238,25 @@ class GenerateIn(InputSchema):
 class CopyWeekIn(InputSchema):
     source_week_start: date
     target_week_start: date
-    department_id: uuid.UUID
+    department_id: uuid.UUID | None = None  # none = every department in your scope
     include_assignments: bool = True
+
+
+class RosterSetIn(InputSchema):
+    employee_id: uuid.UUID
+    dates: list[date] = Field(min_length=1, max_length=14)
+    start_time: time
+    end_time: time
+    break_minutes: int | None = Field(None, ge=0, le=240)
+    name: str | None = Field(None, min_length=1, max_length=100)
+    confirm_warnings: bool = False
+    reason: str | None = Field(None, max_length=1000)
+
+
+class RosterRemoveIn(InputSchema):
+    employee_id: uuid.UUID
+    date: date
+    reason: str | None = Field(None, max_length=1000)
 
 
 # ------------------------------------------------------------------ leave

@@ -24,6 +24,7 @@ from app.modules.workforce import leave as lv
 from app.modules.workforce import marketplace as mk
 from app.modules.workforce import overtime as ot
 from app.modules.workforce import people as pp
+from app.modules.workforce import roster as ro
 from app.modules.workforce import reports as rp
 from app.modules.workforce import schemas as s
 from app.modules.workforce import shifts as sh
@@ -393,6 +394,32 @@ def generate(data: s.GenerateIn, db: DB, actor: Actor = Depends(require_permissi
 @router.post("/shifts/copy-week")
 def copy_week(data: s.CopyWeekIn, db: DB, actor: Actor = Depends(require_permission("workforce.schedule"))) -> dict:
     return ok(db, sh.copy_week(db, actor, get_scope(db, actor), data))
+
+
+# ------------------------------------------------------------------ roster
+@router.get("/workforce/roster")
+def get_roster(db: DB, actor: Actor = Depends(VIEW), week_start: date | None = None, department_id: uuid.UUID | None = None) -> dict:
+    ws = week_start or _today(db) - timedelta(days=_today(db).weekday())
+    return jsonable(ro.roster(db, get_scope(db, actor), ws, department_id))
+
+
+@router.post("/workforce/roster/check")
+def check_roster(data: s.RosterSetIn, db: DB, actor: Actor = Depends(require_permission("workforce.schedule"))) -> dict:
+    """What saving would do, day by day (warnings included). Nothing is saved."""
+    try:
+        return jsonable(ro.set_cells(db, actor, get_scope(db, actor), data, dry_run=True))
+    finally:
+        db.rollback()
+
+
+@router.post("/workforce/roster/set")
+def set_roster(data: s.RosterSetIn, db: DB, actor: Actor = Depends(require_permission("workforce.schedule"))) -> dict:
+    return ok(db, ro.set_cells(db, actor, get_scope(db, actor), data))
+
+
+@router.post("/workforce/roster/remove")
+def remove_roster(data: s.RosterRemoveIn, db: DB, actor: Actor = Depends(require_permission("workforce.schedule"))) -> dict:
+    return ok(db, ro.remove_cell(db, actor, get_scope(db, actor), data))
 
 
 # ------------------------------------------------------------------ leave

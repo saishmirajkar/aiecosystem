@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, CalendarClock, CalendarPlus, ChevronLeft, ChevronRight, Copy, Megaphone, Plus, RefreshCw, UserPlus, Users, Wand2, Zap } from "lucide-react";
+import { AlertTriangle, CalendarClock, CalendarPlus, ChevronLeft, ChevronRight, Copy, Megaphone, Plus, RefreshCw, UserPlus, Users, Zap } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ConfirmDialog, Dialog, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/overlay";
@@ -12,9 +12,10 @@ import { dateTime, relative } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { Page } from "@/types/api";
 import type { Candidate, CalendarLeave, Conflict, LeaveRequest, ManagerDashboard, Opportunity, Position, Shift, Vacancy } from "@/types/workforce";
-import { addDays, dayLabel, DepartmentSelect, fromLocalInput, hrs, mondayOf, OppStatus, Pill, SOURCE_TEXT, toLocalInput, useCompanyTz, useTemplates, useToday } from "./shared";
+import { lengthText, RosterView } from "./Roster";
+import { addDays, dayLabel, DepartmentSelect, fromLocalInput, hrs, mondayOf, OppStatus, Pill, SOURCE_TEXT, toLocalInput, useCompanyTz, useToday } from "./shared";
 
-const ALL_INV = [["wf-dash"], ["wf-cal"], ["wf-opps"], ["wf-opp"], ["wf-vac"], ["leave-requests"], ["wf-conflicts"]];
+const ALL_INV = [["wf-dash"], ["wf-cal"], ["wf-roster"], ["wf-opps"], ["wf-opp"], ["wf-vac"], ["leave-requests"], ["wf-conflicts"]];
 
 // ------------------------------------------------------------------ dashboard
 export function WorkforceDashboardPage() {
@@ -126,18 +127,19 @@ function FillBar({ filled, total }: { filled: number; total: number }) {
 }
 
 // ------------------------------------------------------------------ schedule
-type View = "week" | "day" | "month";
+type View = "roster" | "week" | "day" | "month";
+const VIEW_TEXT: Record<View, string> = { roster: "People", week: "Shifts", day: "Day", month: "Month" };
 
 export function SchedulePage() {
   const today = useToday();
-  const [view, setView] = useState<View>("week");
+  const [view, setView] = useState<View>("roster");
   const [anchor, setAnchor] = useState(mondayOf(today));
   const [dept, setDept] = useState("");
   const [open, setOpen] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<"new" | "generate" | "copy" | null>(null);
-  const start = view === "week" ? mondayOf(anchor) : view === "day" ? anchor : `${anchor.slice(0, 8)}01`;
-  const end = view === "week" ? addDays(start, 6) : view === "day" ? anchor : addDays(addDays(`${start.slice(0, 8)}28`, 4).slice(0, 8) + "01", -1);
-  const cal = useQuery({ queryKey: ["wf-cal", start, end, dept], refetchInterval: 20_000,
+  const [dialog, setDialog] = useState<"new" | "copy" | null>(null);
+  const start = view === "week" || view === "roster" ? mondayOf(anchor) : view === "day" ? anchor : `${anchor.slice(0, 8)}01`;
+  const end = view === "week" || view === "roster" ? addDays(start, 6) : view === "day" ? anchor : addDays(addDays(`${start.slice(0, 8)}28`, 4).slice(0, 8) + "01", -1);
+  const cal = useQuery({ queryKey: ["wf-cal", start, end, dept], refetchInterval: 20_000, enabled: view !== "roster",
     queryFn: () => api.get<{ shifts: Shift[]; leave: CalendarLeave[] }>("/shifts/calendar", { date_from: start, date_to: end, department_id: dept || undefined }) });
   const days = useMemo(() => { const out = []; for (let d = start; d <= end; d = addDays(d, 1)) out.push(d); return out; }, [start, end]);
   const rows = useMemo(() => {
@@ -146,33 +148,34 @@ export function SchedulePage() {
     return [...keys.values()].sort((a, b) => a.dept.localeCompare(b.dept) || a.time.localeCompare(b.time));
   }, [cal.data]);
   const shift = cal.data?.shifts.find((s) => s.id === open);
-  const step = (n: number) => setAnchor(view === "month" ? addDays(`${start.slice(0, 8)}15`, n * 30).slice(0, 8) + "01" : addDays(anchor, n * (view === "week" ? 7 : 1)));
+  const step = (n: number) => setAnchor(view === "month" ? addDays(`${start.slice(0, 8)}15`, n * 30).slice(0, 8) + "01" : addDays(anchor, n * (view === "day" ? 1 : 7)));
   const totals = cal.data?.shifts.reduce((a, s) => ({ req: a.req + s.positions.length, vac: a.vac + s.vacant }), { req: 0, vac: 0 });
   return (
     <div className="space-y-4">
-      <PageHeader title="Shift schedule" description={totals ? `${totals.req} positions, ${totals.vac} vacant in this ${view}.` : "Plan shifts, see vacancies and who is covering."}
+      <PageHeader title="Shift schedule"
+        description={view === "roster" ? "Click any box to give that person a shift. No templates to set up." : totals ? `${totals.req} positions, ${totals.vac} vacant in this ${view === "week" ? "week" : view}.` : "Plan shifts, see vacancies and who is covering."}
         actions={<Can permission="workforce.schedule">
-          <Button onClick={() => setDialog("generate")}><Wand2 /> From patterns</Button>
-          {view === "week" && <Button onClick={() => setDialog("copy")}><Copy /> Copy week</Button>}
-          <Button variant="primary" onClick={() => setDialog("new")}><CalendarPlus /> New shift</Button>
+          {(view === "week" || view === "roster") && <Button onClick={() => setDialog("copy")}><Copy /> Copy last week</Button>}
+          <Button onClick={() => setDialog("new")}><CalendarPlus /> Open shift</Button>
         </Can>} />
       <Card>
         <div className="flex flex-wrap items-center gap-2 border-b border-line p-3">
           <div className="flex items-center">
             <Button variant="ghost" size="icon" onClick={() => step(-1)} aria-label="Previous"><ChevronLeft /></Button>
-            <Button variant="ghost" size="sm" onClick={() => setAnchor(view === "week" ? mondayOf(today) : today)}>Today</Button>
+            <Button variant="ghost" size="sm" onClick={() => setAnchor(view === "day" ? today : mondayOf(today))}>Today</Button>
             <Button variant="ghost" size="icon" onClick={() => step(1)} aria-label="Next"><ChevronRight /></Button>
           </div>
           <span className="text-sm font-medium">{view === "month" ? dayLabel(start, { month: "long", year: "numeric" }) : view === "day" ? dayLabel(start, { weekday: "long", day: "numeric", month: "long" }) : `${dayLabel(start)} – ${dayLabel(end)}`}</span>
           <div className="flex-1" />
           <DepartmentSelect value={dept} onChange={setDept} />
-          <div className="flex rounded-lg border border-line p-0.5">{(["day", "week", "month"] as View[]).map((v) => (
-            <button key={v} onClick={() => { setView(v); if (v === "day") setAnchor(today); }} className={cn("rounded-md px-2.5 py-1 text-xs capitalize", view === v ? "bg-surface-2 font-medium" : "text-muted")}>{v}</button>))}</div>
+          <div className="flex rounded-lg border border-line p-0.5" role="group" aria-label="View">{(["roster", "week", "day", "month"] as View[]).map((v) => (
+            <button key={v} aria-pressed={view === v} onClick={() => { setView(v); if (v === "day") setAnchor(today); else if (v !== "month") setAnchor(mondayOf(view === "day" ? anchor : start)); }}
+              className={cn("rounded-md px-2.5 py-1 text-xs", view === v ? "bg-surface-2 font-medium" : "text-muted")}>{VIEW_TEXT[v]}</button>))}</div>
         </div>
-        {cal.error ? <ErrorState error={cal.error} onRetry={cal.refetch} /> : !cal.data ? <Skeleton className="m-4 h-80" /> :
+        {view === "roster" ? <RosterView weekStart={start} dept={dept} /> : cal.error ? <ErrorState error={cal.error} onRetry={cal.refetch} /> : !cal.data ? <Skeleton className="m-4 h-80" /> :
           view === "month" ? <MonthGrid days={days} shifts={cal.data.shifts} onPick={(d) => { setView("day"); setAnchor(d); }} /> :
           view === "day" ? <DayList shifts={cal.data.shifts} leave={cal.data.leave} day={start} onOpen={setOpen} /> :
-            !rows.length ? <EmptyState title="No shifts this week" description="Create shifts, generate them from rotation patterns, or copy a previous week." icon={<CalendarClock />} /> : (
+            !rows.length ? <EmptyState title="No shifts this week" description="Give people shifts in the People view, or copy last week." icon={<CalendarClock />} /> : (
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[920px] table-fixed border-collapse text-xs">
                   <thead><tr><th className="w-44 border-b border-line bg-surface-2/60 px-3 py-2 text-left font-medium text-muted">Shift</th>
@@ -194,9 +197,8 @@ export function SchedulePage() {
             )}
       </Card>
       {shift && <ShiftDialog s={shift} onClose={() => setOpen(null)} />}
-      {dialog === "new" && <NewShiftDialog onClose={() => setDialog(null)} defaultDate={view === "day" ? start : today} />}
-      {dialog === "generate" && <GenerateDialog onClose={() => setDialog(null)} start={start} end={view === "day" ? addDays(start, 6) : end} />}
-      {dialog === "copy" && <CopyWeekDialog onClose={() => setDialog(null)} source={start} />}
+      {dialog === "new" && <NewShiftDialog onClose={() => setDialog(null)} defaultDate={view === "day" ? start : today} defaultDept={dept} />}
+      {dialog === "copy" && <CopyWeekDialog onClose={() => setDialog(null)} target={start} defaultDept={dept} />}
     </div>
   );
 }
@@ -361,58 +363,46 @@ function ShiftDialog({ s, onClose }: { s: Shift; onClose: () => void }) {
   );
 }
 
-function NewShiftDialog({ onClose, defaultDate }: { onClose: () => void; defaultDate: string }) {
-  const templates = useTemplates();
-  const [f, setF] = useState({ template_id: "", shift_date: defaultDate, required_count: "", notes: "" });
-  const t = templates.data?.find((x) => x.id === f.template_id);
-  const run = useAction(() => api.post<Shift>("/shifts", { template_id: f.template_id, shift_date: f.shift_date, required_count: f.required_count ? Number(f.required_count) : null, notes: f.notes || null }),
-    { success: (s) => `${s.name} on ${dayLabel(s.shift_date)} created with ${s.required_count} vacant position(s)`, invalidate: ALL_INV, onSuccess: onClose });
+/** An open shift: positions with nobody on them yet, to fill later or offer as overtime. No template needed. */
+function NewShiftDialog({ onClose, defaultDate, defaultDept }: { onClose: () => void; defaultDate: string; defaultDept: string }) {
+  const [f, setF] = useState({ name: "", department_id: defaultDept, shift_date: defaultDate, start_time: "06:00", end_time: "14:00", break_minutes: "30", required_count: "1", notes: "" });
+  const run = useAction(() => api.post<Shift>("/shifts", {
+    name: f.name.trim() || null, department_id: f.department_id, shift_date: f.shift_date, start_time: f.start_time, end_time: f.end_time,
+    break_minutes: Number(f.break_minutes || 0), required_count: Number(f.required_count || 1), notes: f.notes || null,
+  }), { success: (s) => `${s.name} on ${dayLabel(s.shift_date)} created with ${s.required_count} open position(s)`, invalidate: ALL_INV, onSuccess: onClose });
+  const len = lengthText(f.start_time, f.end_time);
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title="New shift" footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={run.isPending} disabled={!f.template_id} onClick={() => run.mutate(undefined)}>Create</Button></>}>
+    <Dialog open onOpenChange={(o) => !o && onClose()} title="Open shift" description="Positions nobody is on yet. Fill them later, or offer them as overtime. To give a person a shift, click their box on the roster instead."
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={run.isPending} disabled={!f.department_id || !f.start_time || !f.end_time || f.start_time === f.end_time} onClick={() => run.mutate(undefined)}>Create</Button></>}>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Template" htmlFor="ns-t" className="sm:col-span-2" required><Select id="ns-t" value={f.template_id} onChange={(e) => setF({ ...f, template_id: e.target.value })}>
-          <option value="">Select…</option>{templates.data?.map((x) => <option key={x.id} value={x.id}>{x.name} {x.start_time}–{x.end_time} · {x.team_name ?? x.department_name}</option>)}</Select></Field>
+        <Field label="Department" htmlFor="ns-dp" required><DepartmentSelect id="ns-dp" value={f.department_id} onChange={(v) => setF({ ...f, department_id: v })} allLabel="Select…" /></Field>
         <Field label="Date" htmlFor="ns-d"><Input id="ns-d" type="date" value={f.shift_date} onChange={(e) => setF({ ...f, shift_date: e.target.value })} /></Field>
-        <Field label="People required" htmlFor="ns-c" hint={t ? `Template default: ${t.required_count}` : undefined}><Input id="ns-c" type="number" min={1} value={f.required_count} onChange={(e) => setF({ ...f, required_count: e.target.value })} /></Field>
+        <Field label="Starts" htmlFor="ns-s"><Input id="ns-s" type="time" value={f.start_time} onChange={(e) => setF({ ...f, start_time: e.target.value })} /></Field>
+        <Field label="Ends" htmlFor="ns-e" hint={len}><Input id="ns-e" type="time" value={f.end_time} onChange={(e) => setF({ ...f, end_time: e.target.value })} /></Field>
+        <Field label="People needed" htmlFor="ns-c"><Input id="ns-c" type="number" min={1} value={f.required_count} onChange={(e) => setF({ ...f, required_count: e.target.value })} /></Field>
+        <Field label="Break (minutes)" htmlFor="ns-b"><Input id="ns-b" type="number" min={0} value={f.break_minutes} onChange={(e) => setF({ ...f, break_minutes: e.target.value })} /></Field>
+        <Field label="Name" htmlFor="ns-nm" className="sm:col-span-2" hint="Optional, for example “Day” or “Loading”"><Input id="ns-nm" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
         <Field label="Notes" htmlFor="ns-n" className="sm:col-span-2"><Textarea id="ns-n" value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></Field>
       </div>
     </Dialog>
   );
 }
 
-function GenerateDialog({ onClose, start, end }: { onClose: () => void; start: string; end: string }) {
-  const [f, setF] = useState({ date_from: start, date_to: end, department_id: "" });
-  const [res, setRes] = useState<{ shifts_created: number; assignments_created: number; skipped: { employee: string; date: string; shift: string; reason: string }[] } | null>(null);
-  const run = useAction(() => api.post<NonNullable<typeof res>>("/shifts/generate", { ...f, department_id: f.department_id || null }), { invalidate: ALL_INV, onSuccess: setRes });
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title="Generate from rotation patterns" description="Creates shifts and assigns employees according to their patterns. Existing assignments are kept; nobody is double-booked."
-      footer={res ? <Button variant="primary" onClick={onClose}>Done</Button> : <><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={run.isPending} onClick={() => run.mutate(undefined)}>Generate</Button></>}>
-      {!res ? <div className="grid gap-3 sm:grid-cols-3">
-        <Field label="From" htmlFor="g-f"><Input id="g-f" type="date" value={f.date_from} onChange={(e) => setF({ ...f, date_from: e.target.value })} /></Field>
-        <Field label="To" htmlFor="g-t"><Input id="g-t" type="date" value={f.date_to} onChange={(e) => setF({ ...f, date_to: e.target.value })} /></Field>
-        <Field label="Department" htmlFor="g-d"><DepartmentSelect id="g-d" value={f.department_id} onChange={(v) => setF({ ...f, department_id: v })} /></Field>
-      </div> : <div className="space-y-2 text-sm">
-        <p><b>{res.shifts_created}</b> shift(s) created, <b>{res.assignments_created}</b> assignment(s) made.</p>
-        {res.skipped.length > 0 && <><p className="text-fg-2">Skipped {res.skipped.length}:</p><ul className="max-h-48 overflow-y-auto text-xs text-muted">{res.skipped.map((x, i) => <li key={i}>{x.employee} · {x.shift} {dayLabel(x.date)}: {x.reason}</li>)}</ul></>}
-      </div>}
-    </Dialog>
-  );
-}
-
-function CopyWeekDialog({ onClose, source }: { onClose: () => void; source: string }) {
-  const [dept, setDept] = useState("");
-  const [target, setTarget] = useState(addDays(source, 7));
+function CopyWeekDialog({ onClose, target, defaultDept }: { onClose: () => void; target: string; defaultDept: string }) {
+  const [dept, setDept] = useState(defaultDept);
+  const [source, setSource] = useState(addDays(target, -7));
   const [withPeople, setWithPeople] = useState(true);
   const run = useAction(() => api.post<{ shifts_created: number; assignments_created: number; skipped: unknown[] }>("/shifts/copy-week",
-    { source_week_start: source, target_week_start: mondayOf(target), department_id: dept, include_assignments: withPeople }),
-  { success: (r) => `Copied: ${r.shifts_created} shift(s), ${r.assignments_created} assignment(s)${r.skipped.length ? `, ${r.skipped.length} skipped` : ""}`, invalidate: ALL_INV, onSuccess: onClose });
+    { source_week_start: mondayOf(source), target_week_start: target, department_id: dept || null, include_assignments: withPeople }),
+  { success: (r) => `Copied ${r.assignments_created} shift(s) for people${r.skipped.length ? `, ${r.skipped.length} skipped (leave or already booked)` : ""}`, invalidate: ALL_INV, onSuccess: onClose });
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title={`Copy the week of ${dayLabel(source)}`}
-      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!dept} loading={run.isPending} onClick={() => run.mutate(undefined)}>Copy</Button></>}>
+    <Dialog open onOpenChange={(o) => !o && onClose()} title={`Copy into the week of ${dayLabel(target)}`}
+      description="Everyone keeps the same timings as that week. Leave days and anyone already booked are skipped."
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={run.isPending} disabled={mondayOf(source) === target} onClick={() => run.mutate(undefined)}>Copy</Button></>}>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Department" htmlFor="cw-d" required><DepartmentSelect id="cw-d" value={dept} onChange={setDept} allLabel="Select…" /></Field>
-        <Field label="Into the week of" htmlFor="cw-t"><Input id="cw-t" type="date" value={target} onChange={(e) => setTarget(e.target.value)} /></Field>
-        <Checkbox label="Copy assigned employees too (skips anyone on leave or already booked)" checked={withPeople} onChange={(e) => setWithPeople(e.target.checked)} />
+        <Field label="Copy from the week of" htmlFor="cw-s"><Input id="cw-s" type="date" value={source} onChange={(e) => setSource(e.target.value)} /></Field>
+        <Field label="Department" htmlFor="cw-d"><DepartmentSelect id="cw-d" value={dept} onChange={setDept} allLabel="All my departments" /></Field>
+        <Checkbox label="Copy the people too (not only the open shifts)" checked={withPeople} onChange={(e) => setWithPeople(e.target.checked)} />
       </div>
     </Dialog>
   );

@@ -39,6 +39,7 @@ backend/app/modules/workforce/
   policy.py         workforce + overtime policy resolution
   people.py         employees, teams, skills, designations, locations, holidays, portal access
   shifts.py         templates, patterns, shift generation, positions, assignments, copy week
+  roster.py         the roster screen: people × days, give a person a timing on chosen days, remove it
   leave.py          leave types, balances, requests, approval, cancellation
   eligibility.py    the rule engine used for notification, listing, claim and manual assignment
   marketplace.py    vacancy → opportunity, publish, claim (atomic), expire, extend, withdraw, manual assign, conflicts
@@ -107,6 +108,32 @@ erDiagram
 * partial unique index: one `assigned` row per position → staffing can never exceed positions;
 * `EXCLUDE USING gist (employee_id WITH =, tstzrange(start_at, end_at) WITH &&) WHERE status = 'assigned'`
   → an employee can never hold two overlapping shifts (requires the trusted `btree_gist` extension).
+
+### The roster (main schedule screen)
+The schedule opens on the roster: people down the side, the seven days across the top. A manager clicks a
+person's day, picks a timing (or types one), ticks the other days that should get the same shift, and saves.
+Templates and rotation patterns stay in Setup but are optional; nothing has to be set up first.
+
+* **No new tables.** For each day the roster finds a scheduled shift in the person's department with the same
+  start and end (and name or break, when a quick pick gave them), or creates one with no template. Then it adds a
+  position and assigns the person through the normal rules. So overtime, leave, attendance, check-in and payroll
+  read roster shifts exactly as they read any other shift.
+* **Changing or removing** a day releases the old assignment, drops its empty position, and cancels a roster
+  shift (one with no template) once nobody is on it. Shifts that have started, and overtime cover, cannot be
+  changed from the roster.
+* **Rules.** Leave days are skipped (shown struck through). Hard rules (inactive, already working then) skip the
+  day. Soft rules (rest between shifts, weekly hours) are shown before saving via `POST /workforce/roster/check`,
+  which runs the same code and rolls back. Saving with warnings needs `confirm_warnings: true`; the assignment
+  then records the overridden rules and a reason, and the roster flags it.
+* **Quick picks** are the active templates plus the timings typed on the roster in the last eight weeks, so a
+  timing typed once becomes one click next time. Common timings get names (06:00–18:00 Day, 18:00–06:00 Night,
+  06:00–14:00 Morning, 14:00–22:00 Evening); others are named by their times.
+* **Totals.** Each person's paid hours for the week (amber over their weekly limit, else the policy cap, else 48 h),
+  people on shift per day split by timing, and open positions per day (from template or open shifts).
+* **Copy last week** (`POST /shifts/copy-week`, department now optional) copies roster shifts once: running it
+  again adds nothing, and a roster shift is only created when someone is copied onto it.
+* **Notifications.** The employee gets one `shift_changed` notification per save listing the days, and one when
+  a day is removed.
 
 ### Leave
 | Table | Key columns |
@@ -219,6 +246,7 @@ Conventions as in the ERP: JSON, decimals as strings, pagination `page`/`page_si
 | Employees | `GET/POST /employees`, `GET/PATCH /employees/{id}`, `POST /employees/{id}/portal-access`, skills, teams |
 | Reference | `/workforce/designations`, `/skills`, `/teams`, `/locations`, `/holidays`, `/shift-templates`, `/shift-patterns`, `/workforce/policies`, `/overtime/policies`, `/leave/types` |
 | Shifts | `GET/POST /shifts`, `PATCH /shifts/{id}`, `POST /shifts/{id}/cancel`, `GET /shifts/calendar`, `POST /shifts/generate`, `POST /shifts/copy-week`, `POST /shifts/{id}/assignments`, `POST /assignments/{id}/release` |
+| Roster | `GET /workforce/roster?week_start=&department_id=`, `POST /workforce/roster/check`, `POST /workforce/roster/set`, `POST /workforce/roster/remove` |
 | Leave | `GET/POST /leave/requests`, `GET /leave/requests/{id}`, `POST …/submit`, `…/approve`, `…/reject`, `…/cancel`, `…/attachments`, `GET /leave/balances`, `GET /leave/preview` |
 | Overtime | `GET /overtime/opportunities`, `GET /overtime/opportunities/{id}`, `POST …/claim`, `…/publish`, `…/extend`, `…/renotify`, `…/cancel`, `…/assign`, `POST /overtime/opportunities` (manual), `GET /overtime/my-assignments`, `POST /assignments/{id}/withdraw`, `GET /workforce/conflicts`, `POST /workforce/conflicts/{id}/resolve` |
 | Attendance | `GET /attendance`, `GET /attendance/day-sheet`, `POST /attendance/check-in`, `…/check-out`, `POST /attendance/record`, `POST /attendance/import`, `GET/POST /attendance/corrections`, `POST /attendance/corrections/{id}/approve|reject` |

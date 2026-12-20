@@ -207,3 +207,18 @@ Not brought over, because they are Replit workspace plumbing:
 - Replit's `package.json`, `vite.config.ts` and `tsconfig.json`
 - about 50 unused shadcn UI scaffold files, `pages/not-found.tsx`, `use-toast`, `use-mobile`, `error-boundary.tsx`
 - Replit's older copy of `hooks/auth.tsx`; this branch's version is newer and fixes the same sign-in race
+
+### Simpler shift schedule: the roster (2026-12-20)
+The schedule now opens on a roster: people down the side, days across the top. Click a person's day, pick or type
+the timing, tick the other days, save. No templates or patterns have to be set up first. Details in
+`docs/workforce/WORKFORCE_ARCHITECTURE.md` ("The roster").
+- Backend: `workforce/roster.py` and four routes (`GET /workforce/roster`, `POST /workforce/roster/check`,
+  `/set`, `/remove`). No new tables: the roster finds or creates a dated shift with no template, adds a position
+  per person and assigns through the existing rules and database guards. Leave days are skipped; soft rules need
+  a confirmation and are recorded on the assignment. The employee is notified.
+- `POST /shifts/copy-week`: department is optional (all departments in scope), and roster shifts are matched
+  on department, name and times, so copying twice adds nothing.
+- Frontend: `features/workforce/Roster.tsx` (grid, side panel, live warnings). Views are People (roster), Shifts,
+  Day and Month. "From patterns" is gone from the schedule (the endpoint stays). "Copy week" is "Copy last week".
+  "New shift" is "Open shift" and asks for times and a department instead of a template.
+- Tests: `tests/test_roster.py` (5), `src/test/roster.test.tsx` (4), e2e smoke checks the roster opens.

@@ -378,28 +378,39 @@ def generate(db: Session, actor: Actor, scope: Scope, data: s.GenerateIn) -> dic
 
 
 def copy_week(db: Session, actor: Actor, scope: Scope, data: s.CopyWeekIn) -> dict[str, Any]:
-    scope.require_department(data.department_id, "workforce.schedule")
+    if data.department_id:
+        scope.require_department(data.department_id, "workforce.schedule")
+    else:
+        actor.require("workforce.schedule")
     if data.source_week_start.weekday() != 0 or data.target_week_start.weekday() != 0:
         raise ValidationFailed("Weeks start on Monday")
     if data.source_week_start == data.target_week_start:
         raise ValidationFailed("Choose a different target week")
     offset = data.target_week_start - data.source_week_start
     tz = company_tz(db)
-    src = db.execute(select(Shift).where(Shift.department_id == data.department_id, Shift.status == ShiftStatus.SCHEDULED,
-                                         Shift.shift_date >= data.source_week_start,
-                                         Shift.shift_date < data.source_week_start + timedelta(days=7))
-                     .order_by(Shift.start_at)).unique().scalars().all()
+    stmt = select(Shift).where(Shift.status == ShiftStatus.SCHEDULED, Shift.shift_date >= data.source_week_start,
+                               Shift.shift_date < data.source_week_start + timedelta(days=7))
+    stmt = stmt.where(Shift.department_id == data.department_id) if data.department_id else scope.department_filter(stmt, Shift.department_id)
+    src = db.execute(stmt.order_by(Shift.start_at)).unique().scalars().all()
     shifts_created, assigned, skipped = 0, 0, []
     for sh in src:
         target_date = sh.shift_date + offset
-        existing = None
+        start_t, end_t = sh.start_at.astimezone(tz).time(), sh.end_at.astimezone(tz).time()
         if sh.template_id:
             existing = db.execute(select(Shift).where(Shift.template_id == sh.template_id, Shift.shift_date == target_date,
                                                       Shift.status == ShiftStatus.SCHEDULED)).unique().scalar_one_or_none()
+        else:  # a shift made on the roster (no template): match on department, name and times
+            sa, ea = shift_window(target_date, start_t, end_t, tz)
+            existing = db.execute(select(Shift).where(Shift.template_id.is_(None), Shift.department_id == sh.department_id,
+                                                      Shift.shift_date == target_date, Shift.name == sh.name, Shift.start_at == sa,
+                                                      Shift.end_at == ea, Shift.status == ShiftStatus.SCHEDULED)
+                                  .order_by(Shift.created_at)).unique().scalars().first()
+        # Roster shifts only have a position per person on them, so they grow as people are copied in.
+        grows = sh.template_id is None and data.include_assignments
         target = existing or create_shift(db, actor, scope, s.ShiftCreate(
-            template_id=sh.template_id, shift_date=target_date, name=sh.name, start_time=sh.start_at.astimezone(tz).time(),
-            end_time=sh.end_at.astimezone(tz).time(), break_minutes=sh.break_minutes, department_id=sh.department_id,
-            work_location_id=sh.work_location_id, team_id=sh.team_id, required_count=sh.required_count,
+            template_id=sh.template_id, shift_date=target_date, name=sh.name, start_time=start_t,
+            end_time=end_t, break_minutes=sh.break_minutes, department_id=sh.department_id,
+            work_location_id=sh.work_location_id, team_id=sh.team_id, required_count=0 if grows else sh.required_count,
             supervisor_id=sh.supervisor_id, skill_ids=[k.id for k in sh.skills], notes=sh.notes))
         shifts_created += 0 if existing else 1
         if not data.include_assignments:
@@ -417,10 +428,19 @@ def copy_week(db: Session, actor: Actor, scope: Scope, data: s.CopyWeekIn) -> di
                 skipped.append({"employee": emp.full_name, "date": target_date, "shift": target.name, "reason": hard[0].message})
                 continue
             try:
-                insert_assignment(db, position=free_position(db, target), shift=target, employee=emp, source=AssignmentSource.SCHEDULE, actor=actor)
+                with db.begin_nested():
+                    if grows and not any(p.is_active and p.kind == PositionKind.REGULAR and occupant(db, p.id) is None
+                                         for p in target.positions):
+                        _sync_positions(db, target, target.required_count + 1)
+                    insert_assignment(db, position=free_position(db, target), shift=target, employee=emp,
+                                      source=AssignmentSource.SCHEDULE, actor=actor)
                 assigned += 1
             except (BusinessRuleViolation, Conflict) as exc:
                 skipped.append({"employee": emp.full_name, "date": target_date, "shift": target.name, "reason": exc.message})
+        if grows and existing is None and target.required_count == 0:  # nobody could be copied in: drop the empty shift
+            target.status = ShiftStatus.CANCELLED
+            shifts_created -= 1
+            db.flush()
     audit(db, actor, "workforce.schedule.copy_week", "shift", None,
           {"source": data.source_week_start, "target": data.target_week_start, "shifts": shifts_created, "assignments": assigned})
     return {"shifts_created": shifts_created, "assignments_created": assigned, "skipped": skipped}

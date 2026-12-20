@@ -148,7 +148,11 @@ Full design, rules and data model: [`docs/workforce/WORKFORCE_ARCHITECTURE.md`](
 | GET · PUT | `/workforce/policies` · `/overtime/policies` | read · `workforce.config` | company default + department overrides |
 | GET | `/shifts` · `/shifts/calendar` · `/shifts/{id}` · `/shifts/{id}/candidates` | view in scope | positions, vacancies, people on leave |
 | POST · PATCH | `/shifts` · `/shifts/{id}` · `/shifts/{id}/cancel` · `/shifts/{id}/assignments` · `/assignments/{id}/release` | `workforce.schedule` | soft rules need `override_rules` + reason |
-| POST | `/shifts/generate` · `/shifts/copy-week` | `workforce.schedule` | never double-books; returns what was skipped |
+| POST | `/shifts/generate` · `/shifts/copy-week` | `workforce.schedule` | never double-books; returns what was skipped; copy-week without `department_id` copies every department in scope |
+| GET | `/workforce/roster?week_start=&department_id=` | `workforce.view` (people in scope) | per person per day: shifts, leave, week off or holiday; week hours and limit; day totals and open positions; quick-pick timings |
+| POST | `/workforce/roster/check` | `workforce.schedule` | same body as `set`; returns each day's result and warnings, saves nothing |
+| POST | `/workforce/roster/set` | `workforce.schedule` | `{employee_id, dates[], start_time, end_time, break_minutes?, name?, confirm_warnings?, reason?}`; leave days skipped; 409 `rules_failed` with `details.results` until warnings are confirmed |
+| POST | `/workforce/roster/remove` | `workforce.schedule` | `{employee_id, date, reason?}`; before the shift starts; 404 when nothing is rostered |
 | GET · POST | `/leave/types` · `/leave/balances` · `/leave/preview` · `/leave/requests` | self or in scope | |
 | POST | `/leave/requests/{id}/submit` · `/approve` · `/reject` · `/cancel` · `/attachments` | owner / `workforce.leave.approve` | approval creates overtime opportunities; no self-approval |
 | GET | `/overtime/marketplace` | `workforce.self` | eligibility and pay estimate per opportunity |

@@ -140,3 +140,23 @@ export interface ManagerDashboard {
 }
 
 export interface Candidate { employee: EmpBrief; eligible: boolean; failures: { code: string; message: string; hard: boolean }[]; same_department: boolean }
+
+// ------------------------------------------------------------------ roster (people × days)
+export interface RosterShift {
+  assignment_id: UUID; shift_id: UUID; name: string; start: string; end: string; overnight: boolean; break_minutes: number;
+  source: "schedule" | "marketplace" | "manual"; started: boolean; department_name: string; flags: string[]; timing: string;
+}
+export interface RosterCell {
+  date: string; shifts: RosterShift[]; past: boolean; day_off: "weekly_off" | "holiday" | null;
+  leave: { id: UUID; type: string; half_day: string } | null;
+}
+export interface RosterPerson { employee: EmpBrief; cells: RosterCell[]; week_minutes: number; limit_hours: number }
+export interface RosterTiming { name: string; start: string; end: string; break_minutes: number; overnight: boolean; color: string | null; from: "template" | "used" }
+export interface Roster {
+  week_start: string; days: string[]; today: string; people: RosterPerson[]; timings: RosterTiming[];
+  totals: { date: string; people: number; open: number; by_timing: Record<string, number> }[];
+}
+export interface RosterResult {
+  employee: EmpBrief; saved: number; needs_confirmation: boolean;
+  results: { date: string; status: "saved" | "unchanged" | "skipped" | "needs_confirmation"; message: string | null; warnings: string[] }[];
+}
