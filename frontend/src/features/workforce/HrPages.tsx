@@ -226,7 +226,7 @@ function TemplatesTab() {
   return (
     <Card>
       <CardHeader title="Shift templates" description="Overnight shifts (end before start) are supported." actions={<Can permission="workforce.config"><Button size="sm" variant="primary" onClick={() => setEdit(null)}><Plus /> New template</Button></Can>} />
-      <DataTable rows={list.data} loading={list.isLoading} rowKey={(t) => t.id} onRowClick={setEdit} empty={<EmptyState title="No templates" />}
+      <DataTable rows={list.data} loading={list.isLoading} rowKey={(t) => t.id} onRowClick={(template: ShiftTemplate) => setEdit(template)} empty={<EmptyState title="No templates" />}
         columns={[
           { key: "n", header: "Shift", cell: (t) => <div className="flex items-center gap-2"><span className="size-2.5 rounded-full" style={{ background: t.color ?? "var(--muted)" }} /><div><div className="font-medium">{t.name}</div><div className="font-mono text-xs text-muted">{t.code}</div></div></div> },
           { key: "t", header: "Time", cell: (t) => <span className="num">{t.start_time}–{t.end_time}{t.overnight && " (+1)"}</span> },
@@ -395,7 +395,7 @@ function LeaveTypesTab() {
   const [edit, setEdit] = useState<LeaveType | null | undefined>(undefined);
   return (
     <Card><CardHeader title="Leave types" actions={<Can permission="workforce.config"><Button size="sm" variant="primary" onClick={() => setEdit(null)}><Plus /> New type</Button></Can>} />
-      <DataTable rows={types.data} loading={types.isLoading} rowKey={(t) => t.id} onRowClick={setEdit}
+      <DataTable rows={types.data} loading={types.isLoading} rowKey={(t) => t.id} onRowClick={(leaveType: LeaveType) => setEdit(leaveType)}
         columns={[
           { key: "n", header: "Type", cell: (t) => <div><div className="font-medium">{t.name}</div><div className="font-mono text-xs text-muted">{t.code}</div></div> },
           { key: "d", header: "Days / year", align: "right", cell: (t) => t.unlimited ? "No limit" : Number(t.annual_days) },

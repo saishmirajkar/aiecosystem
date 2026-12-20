@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import hmac
 import uuid
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation
@@ -15,20 +16,23 @@ from app.core.config import get_settings
 from app.core.database import utcnow
 from app.core.deps import Actor, build_actor
 from app.core.errors import (
-    AccountLocked, BusinessRuleViolation, Conflict, InvalidCredentials, NotFound, PermissionDenied, ValidationFailed,
+    AccountLocked, BusinessRuleViolation, Conflict, InvalidCredentials, NotFound, PermissionDenied, RateLimited,
+    ValidationFailed,
 )
 from app.core.permissions import ALL_CODES
 from app.core.security import (
     DUMMY_HASH, hash_password, hash_token, needs_rehash, new_token, validate_password_strength, verify_password,
 )
 from app.models import (
-    Company, Department, PasswordResetToken, Permission, Role, SystemSetting, User, UserDepartment, UserSession,
+    AuditLog, Company, Department, PasswordResetToken, Permission, Role, SystemSetting, User, UserDepartment, UserSession,
     Warehouse, user_roles, user_warehouse_access,
 )
 from app.modules.erp_core import schemas as s
 from app.modules.erp_core.seed import seed_reference_data
 
 log = logging.getLogger("above.auth")
+ADMIN_RECOVERY_USED = "auth.admin_recovery_used"
+ADMIN_RECOVERY_ATTEMPTS = "auth.admin_recovery_attempts"
 
 
 # ------------------------------------------------------------------ helpers
@@ -201,6 +205,84 @@ def confirm_password_reset(db: Session, token: str, new_password: str) -> None:
     row.used_at = utcnow()
     revoke_sessions(db, user.id)
     audit(db, None, "auth.password_reset", "user", user.id)
+
+
+def admin_recover_super_admin(
+    db: Session, email: str, recovery_token: str, new_password: str, ip_address: str | None,
+) -> bool:
+    """Use the production-only recovery token once to reset a Super Administrator."""
+    settings = get_settings()
+    expected_token = settings.admin_recovery_token.get_secret_value() if settings.admin_recovery_token else ""
+    if settings.environment != "production" or len(expected_token) < 32:
+        raise NotFound("Administrator recovery is unavailable")
+
+    # Serialize attempts and consumption so autoscale instances cannot race the single-use marker.
+    db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": 7_461_002})
+    if db.get(SystemSetting, ADMIN_RECOVERY_USED) is not None:
+        raise Conflict("Administrator recovery has already been used")
+
+    now = utcnow()
+    now_epoch = int(now.timestamp())
+    attempt_row = db.get(SystemSetting, ADMIN_RECOVERY_ATTEMPTS)
+    state = attempt_row.value if attempt_row and isinstance(attempt_row.value, dict) else {}
+    blocked_until = int(state.get("blocked_until", 0) or 0)
+    if blocked_until > now_epoch:
+        raise RateLimited("Administrator recovery is temporarily unavailable",
+                          details={"retry_after_seconds": blocked_until - now_epoch})
+
+    window_started_at = int(state.get("window_started_at", 0) or 0)
+    attempts = int(state.get("attempts", 0) or 0)
+    if now_epoch - window_started_at >= 3600:
+        window_started_at, attempts = now_epoch, 0
+
+    user = db.execute(
+        select(User).where(func.lower(User.email) == email.lower()).with_for_update()
+    ).scalar_one_or_none()
+    valid_token = hmac.compare_digest(recovery_token, expected_token)
+    valid_admin = bool(user and user.is_active and any(role.code == "super_admin" for role in user.roles))
+
+    if not valid_token or not valid_admin:
+        attempts += 1
+        state = {
+            "attempts": attempts,
+            "window_started_at": window_started_at or now_epoch,
+            "blocked_until": now_epoch + 900 if attempts >= 5 else 0,
+        }
+        if attempt_row:
+            attempt_row.value = state
+        else:
+            db.add(SystemSetting(
+                key=ADMIN_RECOVERY_ATTEMPTS, value=state,
+                description="Throttling state for one-time administrator recovery",
+            ))
+        db.add(AuditLog(
+            action="auth.admin_recovery_failed",
+            entity_type="user",
+            changes={"reason": "invalid_recovery"},
+            ip_address=ip_address,
+        ))
+        return False
+
+    _check_password(new_password, user.email)
+    user.password_hash = hash_password(new_password)
+    user.password_changed_at = now
+    user.failed_login_count, user.locked_until = 0, None
+    revoke_sessions(db, user.id)
+    for reset in db.execute(
+        select(PasswordResetToken).where(
+            PasswordResetToken.user_id == user.id,
+            PasswordResetToken.used_at.is_(None),
+        ).with_for_update()
+    ).scalars():
+        reset.used_at = now
+
+    db.add(SystemSetting(
+        key=ADMIN_RECOVERY_USED,
+        value=now.isoformat(),
+        description="One-time administrator recovery has been consumed",
+    ))
+    audit(db, None, "auth.admin_recovery", "user", user.id, {"method": "one_time_secret"})
+    return True
 
 
 # ------------------------------------------------------------------ users

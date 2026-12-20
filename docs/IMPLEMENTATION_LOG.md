@@ -192,3 +192,18 @@ Rules, data model and screens: `docs/yantirka/YANTIRKA_JOB_WORK.md`.
 - Real email needs SMTP (`MAIL_BACKEND=smtp`); every employee needs an email address for phone check-in.
 - English only (Hindi/Marathi planned); no billing rates.
 - The inventory demo data still loads but is hidden.
+
+### Changes pulled from the Replit deployment (2026-12-20)
+The Replit project (imported from this branch) had its own commits from 2026-12-16 to 2026-12-18. Brought back:
+- **Administrator recovery**: `POST /auth/admin-recovery` and the `/admin-recovery` page (link on the sign-in page). It works only in production with `ADMIN_RECOVERY_TOKEN` set (32+ characters), once, under an advisory lock. Failures are counted and audited, and five in an hour block it for 15 minutes. It resets an active Super Administrator and revokes their sessions. Test added in `test_foundation.py`.
+- Settings: `SESSION_SECRET` is accepted when `SECRET_KEY` is not set. `postgres://` and `postgresql://` database URLs are rewritten to the psycopg driver.
+- New user dialog: trimmed inputs, field errors shown on the fields, and a summary at the top plus a toast. `ApiError.fieldErrors()` also reads `details.field`.
+- Small typing changes (explicit `onRowClick` handlers, inferred `DataTable` row types) for the Replit TypeScript setup.
+- `backend/run.py`: the Replit start command. It runs migrations under an advisory lock, seeds reference data and starts uvicorn on `$PORT`. It re-stamps a database left at the company-x merge revision `0005` to `0004`, so `yh01` applies.
+- `src/test/auth-state.test.tsx`: sign-in, sign-out and sign-in-again state test (passes against this branch's auth hook).
+
+Not brought over, because they are Replit workspace plumbing:
+- pnpm workspace, `lib/*`, the Express/Drizzle starter
+- Replit's `package.json`, `vite.config.ts` and `tsconfig.json`
+- about 50 unused shadcn UI scaffold files, `pages/not-found.tsx`, `use-toast`, `use-mobile`, `error-boundary.tsx`
+- Replit's older copy of `hooks/auth.tsx`; this branch's version is newer and fixes the same sign-in race

@@ -5,9 +5,10 @@ Every customer deployment has its own environment file; nothing here is tenant-a
 from __future__ import annotations
 
 from functools import lru_cache
+import os
 from typing import Annotated, Literal
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 PLACEHOLDER_SECRET = "change-me-in-production"
@@ -18,7 +19,9 @@ class Settings(BaseSettings):
 
     environment: Literal["development", "test", "demo", "production"] = "development"
     app_name: str = "Above Industrial AI"
-    secret_key: str = PLACEHOLDER_SECRET
+    secret_key: str = Field(default_factory=lambda: os.environ.get("SESSION_SECRET", PLACEHOLDER_SECRET))
+    # One-time Super Administrator password recovery (production only, at least 32 characters; see POST /auth/admin-recovery).
+    admin_recovery_token: SecretStr | None = Field(default=None, repr=False)
 
     database_url: str = "postgresql+psycopg://above:above@localhost:5432/above"
     redis_url: str = "redis://localhost:6379/0"
@@ -59,6 +62,14 @@ class Settings(BaseSettings):
     mail_from: str = "Above <no-reply@localhost>"
     # Push and WhatsApp providers are not integrated yet; their adapters report "not connected".
     frontend_url: str = "http://localhost:5173"
+
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def _psycopg_url(cls, value: str) -> str:
+        for prefix in ("postgresql://", "postgres://"):
+            if value.startswith(prefix):
+                return value.replace(prefix, "postgresql+psycopg://", 1)
+        return value
 
     @field_validator("cors_origins", mode="before")
     @classmethod

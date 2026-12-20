@@ -161,6 +161,12 @@ class ResetConfirmIn(InputSchema):
     new_password: str = Field(max_length=256)
 
 
+class AdminRecoveryIn(InputSchema):
+    email: EmailStr
+    recovery_token: str = Field(min_length=32, max_length=256)
+    new_password: str = Field(min_length=10, max_length=256)
+
+
 class UserCreate(InputSchema):
     email: EmailStr
     full_name: str = Field(min_length=1, max_length=200)

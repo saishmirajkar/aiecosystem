@@ -4,7 +4,7 @@ import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { Spinner } from "@/components/ui/primitives";
 import { EmptyState } from "@/components/ui/page";
 import { CommandCenterPage } from "@/features/ai-command-center/CommandCenterPage";
-import { LoginPage, ResetPasswordPage, SetupPage } from "@/features/auth/AuthPages";
+import { AdminRecoveryPage, LoginPage, ResetPasswordPage, SetupPage } from "@/features/auth/AuthPages";
 import { DashboardPage } from "@/features/dashboard/DashboardPage";
 import { MyWorkPage } from "@/features/jobwork/EmployeeWork";
 import { ChallanPage, DcDetailPage, DcListPage, DispatchListPage, InwardPage, JobworkHomePage, MastersPage, NewChallanPage, OutputReportPage, WorkLogPage } from "@/features/jobwork/JobworkPages";
@@ -52,6 +52,7 @@ export function App() {
     return (
       <Routes>
         <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route path="/admin-recovery" element={<AdminRecoveryPage />} />
         <Route path="*" element={location.pathname === "/login" ? <LoginPage /> : <Navigate to="/login" replace />} />
       </Routes>
     );

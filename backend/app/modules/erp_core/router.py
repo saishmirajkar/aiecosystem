@@ -13,7 +13,7 @@ from app.core.common import Page, apply_sort, audit, paginate
 from app.core.config import get_settings
 from app.core.database import get_db, utcnow
 from app.core.deps import DB, Actor, CurrentActor, require_permission
-from app.core.errors import NotFound, PermissionDenied
+from app.core.errors import InvalidCredentials, NotFound, PermissionDenied
 from app.core.rate_limit import limiter
 from app.models import (
     Attachment, AuditLog, Department, Notification, NotificationPreference, Permission, Role, User,
@@ -120,6 +120,19 @@ def password_reset_confirm(data: s.ResetConfirmIn, db: DB) -> Response:
     svc.confirm_password_reset(db, data.token, data.new_password)
     db.commit()
     return Response(status_code=204)
+
+
+@router.post("/auth/admin-recovery", tags=["auth"])
+def admin_recovery(data: s.AdminRecoveryIn, request: Request, db: DB) -> dict:
+    ip = request.client.host if request.client else "unknown"
+    limiter.hit(f"admin-recovery:{ip}", 10)
+    recovered = svc.admin_recover_super_admin(
+        db, str(data.email), data.recovery_token, data.new_password, ip,
+    )
+    db.commit()
+    if not recovered:
+        raise InvalidCredentials("Administrator recovery could not be completed")
+    return {"message": "Administrator password reset. Please sign in."}
 
 
 # ------------------------------------------------------------------ company

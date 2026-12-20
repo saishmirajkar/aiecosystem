@@ -88,20 +88,33 @@ function UserDialog({ user, onClose }: { user?: User; onClose: () => void }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const toggle = (k: "role_ids" | "department_ids" | "warehouse_ids", id: string) => setF((x) => ({ ...x, [k]: x[k].includes(id) ? x[k].filter((y) => y !== id) : [...x[k], id] }));
   const save = useAction(() => {
-    const body = { full_name: f.full_name, phone: f.phone || null, job_title: f.job_title || null, role_ids: f.role_ids, department_ids: f.department_ids,
+    setErrors({});
+    const body = { full_name: f.full_name.trim(), phone: f.phone.trim() || null, job_title: f.job_title.trim() || null, role_ids: f.role_ids, department_ids: f.department_ids,
       primary_department_id: f.department_ids.includes(f.primary_department_id) ? f.primary_department_id : f.department_ids[0] ?? null, warehouse_ids: f.warehouse_ids };
-    return user ? api.patch<User>(`/users/${user.id}`, body) : api.post<User>("/users", { ...body, email: f.email, password: f.password });
+    return user ? api.patch<User>(`/users/${user.id}`, body) : api.post<User>("/users", { ...body, email: f.email.trim(), password: f.password });
   }, { success: user ? "User updated" : "User created", invalidate: [["users"]], onSuccess: onClose,
-    onError: (e) => { if (e instanceof ApiError) setErrors({ ...e.fieldErrors(), form: e.message }); } });
+    onError: (e) => {
+      if (e instanceof ApiError) {
+        const fieldErrs = e.fieldErrors();
+        const summary = Object.values(fieldErrs)[0] ?? e.message;
+        setErrors({ ...fieldErrs, form: summary });
+        toast.error(summary);
+      } else {
+        const msg = errorMessage(e);
+        setErrors({ form: msg });
+        toast.error(msg);
+      }
+    } });
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} size="lg" title={user ? `Edit ${user.full_name}` : "New user"}
-      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={save.isPending} disabled={!f.full_name || (!user && (!f.email || !f.password))} onClick={() => save.mutate(undefined)}>Save</Button></>}>
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={save.isPending} disabled={!f.full_name.trim() || (!user && (!f.email.trim() || !f.password))} onClick={() => save.mutate(undefined)}>Save</Button></>}>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Full name" htmlFor="u-n" required error={errors.full_name}><Input id="u-n" value={f.full_name} onChange={(e) => setF({ ...f, full_name: e.target.value })} /></Field>
-        <Field label="Email" htmlFor="u-e" required error={errors.email}><Input id="u-e" type="email" value={f.email} disabled={!!user} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
-        {!user && <Field label="Initial password" htmlFor="u-p" required error={errors.password} hint="≥10 chars; letters + numbers/symbols"><Input id="u-p" type="password" autoComplete="new-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></Field>}
-        <Field label="Job title" htmlFor="u-j"><Input id="u-j" value={f.job_title} onChange={(e) => setF({ ...f, job_title: e.target.value })} /></Field>
-        <Field label="Phone" htmlFor="u-ph"><Input id="u-ph" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
+        {errors.form && <p className="rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad sm:col-span-2" role="alert">{errors.form}</p>}
+        <Field label="Full name" htmlFor="u-n" required error={errors.full_name}><Input id="u-n" aria-invalid={!!errors.full_name} value={f.full_name} onChange={(e) => setF({ ...f, full_name: e.target.value })} /></Field>
+        <Field label="Email" htmlFor="u-e" required error={errors.email}><Input id="u-e" type="email" aria-invalid={!!errors.email} value={f.email} disabled={!!user} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
+        {!user && <Field label="Initial password" htmlFor="u-p" required error={errors.password} hint="At least 10 characters with letters and numbers or symbols"><Input id="u-p" type="password" autoComplete="new-password" aria-invalid={!!errors.password} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></Field>}
+        <Field label="Job title" htmlFor="u-j" error={errors.job_title}><Input id="u-j" aria-invalid={!!errors.job_title} value={f.job_title} onChange={(e) => setF({ ...f, job_title: e.target.value })} /></Field>
+        <Field label="Phone" htmlFor="u-ph" error={errors.phone}><Input id="u-ph" aria-invalid={!!errors.phone} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
         <div className="sm:col-span-2">
           <div className="mb-1.5 text-[13px] font-medium text-fg-2">Roles</div>
           <div className="grid gap-1.5 sm:grid-cols-2">{roles.data?.map((r) => <Checkbox key={r.id} label={r.name} checked={f.role_ids.includes(r.id)} onChange={() => toggle("role_ids", r.id)} />)}</div>
@@ -117,7 +130,6 @@ function UserDialog({ user, onClose }: { user?: User; onClose: () => void }) {
           <p className="mb-1.5 text-xs text-muted">None selected = all warehouses.</p>
           <div className="space-y-1.5">{whs.data?.map((w) => <Checkbox key={w.id} label={`${w.code} — ${w.name}`} checked={f.warehouse_ids.includes(w.id)} onChange={() => toggle("warehouse_ids", w.id)} />)}</div>
         </div>
-        {errors.form && <p className="text-sm text-bad sm:col-span-2">{errors.form}</p>}
       </div>
     </Dialog>
   );
@@ -404,7 +416,7 @@ export function AuditLogPage() {
             <option value="">All entities</option>{["user", "role", "company", "system_settings", "product", "warehouse", "inventory_transaction", "stock_transfer", "stock_adjustment", "purchase_order", "goods_receipt", "purchase_requisition", "action_approval"].map((x) => <option key={x} value={x}>{label(x)}</option>)}
           </Select>
         </div>
-        <DataTable dense rows={list.data?.items} loading={list.isLoading} error={list.error} onRetry={list.refetch} rowKey={(x) => x.id} onRowClick={setOpen}
+        <DataTable dense rows={list.data?.items} loading={list.isLoading} error={list.error} onRetry={list.refetch} rowKey={(x) => x.id} onRowClick={(entry: AuditEntry) => setOpen(entry)}
           page={page} pageSize={50} total={list.data?.total} onPage={setPage}
           columns={[
             { key: "t", header: "When", cell: (x) => <span className="text-xs">{dateTime(x.created_at)}</span> },

@@ -183,7 +183,7 @@ export function DcListPage() {
             ))}
           </div>
         </div>
-        <DataTable<Dc> rows={list.data?.items} loading={list.isLoading} error={list.error} onRetry={list.refetch} rowKey={(r) => r.id}
+        <DataTable rows={list.data?.items} loading={list.isLoading} error={list.error} onRetry={list.refetch} rowKey={(r) => r.id}
           onRowClick={(r) => navigate(`/jobwork/dcs/${r.id}`)} page={page} pageSize={list.data?.page_size} total={list.data?.total} onPage={setPage}
           empty={<EmptyState title={status === "open" ? "No open DCs" : "No DCs found"} description="Inward a customer DC to start tracking it." />}
           columns={[
@@ -235,7 +235,7 @@ export function DcDetailPage() {
 
       <Card className="mt-5">
         <CardHeader title="Items on this DC" description="Raw material in, final product out. Counts are in jobs." />
-        <DataTable<DcLine> rows={d.lines} rowKey={(r) => r.id} dense columns={[
+        <DataTable rows={d.lines} rowKey={(r) => r.id} dense columns={[
           { key: "p", header: "Final product", cell: (r) => <div><div className="font-medium">{r.product.name}</div><div className="text-xs text-muted">{r.raw_material ?? r.product.code}</div></div> },
           { key: "q", header: "Received", align: "right", cell: (r) => <span className="num">{qty(r.qty_received)} {r.unit}{String(r.jobs_expected) !== String(Number(r.qty_received)) && <span className="text-muted"> = {r.jobs_expected} jobs</span>}</span> },
           { key: "f", header: "Finished", align: "right", cell: (r) => n(r.finished) },
@@ -445,7 +445,7 @@ export function MastersPage() {
         <TabsList><TabsTrigger value="customers">Customers</TabsTrigger><TabsTrigger value="products">Products</TabsTrigger></TabsList>
         <TabsContent value="customers" className="mt-4">
           <Card><CardHeader title="Customers" actions={edits && <Button size="sm" variant="primary" onClick={() => setEdit({ kind: "customer" })}><Plus />New customer</Button>} />
-            <DataTable<JobCustomer> rows={customers.data} loading={customers.isLoading} error={customers.error} rowKey={(r) => r.id} dense
+            <DataTable rows={customers.data} loading={customers.isLoading} error={customers.error} rowKey={(r) => r.id} dense
               onRowClick={edits ? (r) => setEdit({ kind: "customer", row: r }) : undefined}
               columns={[
                 { key: "n", header: "Name", cell: (r) => <div><div className="font-medium">{r.name}</div><div className="text-xs text-muted">{r.code}</div></div> },
@@ -456,7 +456,7 @@ export function MastersPage() {
         </TabsContent>
         <TabsContent value="products" className="mt-4">
           <Card><CardHeader title="Final products" actions={edits && <Button size="sm" variant="primary" onClick={() => setEdit({ kind: "product" })}><Plus />New product</Button>} />
-            <DataTable<JobProduct> rows={products.data} loading={products.isLoading} error={products.error} rowKey={(r) => r.id} dense
+            <DataTable rows={products.data} loading={products.isLoading} error={products.error} rowKey={(r) => r.id} dense
               onRowClick={edits ? (r) => setEdit({ kind: "product", row: r }) : undefined}
               columns={[
                 { key: "n", header: "Product", cell: (r) => <div><div className="font-medium">{r.name}</div><div className="text-xs text-muted">{r.code}{r.drawing_no ? ` · drg ${r.drawing_no}` : ""}</div></div> },
@@ -475,7 +475,7 @@ export function MastersPage() {
 // ------------------------------------------------------------------ work log
 export function LogTable({ rows, hideDc, onEdit, loading }: { rows: JobLogRow[] | undefined; hideDc?: boolean; onEdit?: (r: JobLogRow) => void; loading?: boolean }) {
   return (
-    <DataTable<JobLogRow> rows={rows} loading={loading} rowKey={(r) => r.id} dense onRowClick={onEdit}
+    <DataTable rows={rows} loading={loading} rowKey={(r) => r.id} dense onRowClick={onEdit}
       empty={<p className="px-5 py-6 text-sm text-muted">No entries.</p>}
       columns={[
         { key: "d", header: "Date", cell: (r) => <span className="num whitespace-nowrap">{date(r.work_date)}</span> },
@@ -632,7 +632,7 @@ export function DispatchListPage() {
         actions={can("jobwork.dispatch") && <Link className={buttonVariants({ variant: "primary" })} to="/jobwork/dispatch/new"><Truck />New challan</Link>} />
       <Card>
         <div className="border-b border-line p-3"><SearchInput value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder="Challan or DC number…" className="sm:max-w-sm" /></div>
-        <DataTable<Challan> rows={list.data?.items} loading={list.isLoading} error={list.error} rowKey={(r) => r.id} onRowClick={(r) => navigate(`/jobwork/challans/${r.id}`)}
+        <DataTable rows={list.data?.items} loading={list.isLoading} error={list.error} rowKey={(r) => r.id} onRowClick={(r) => navigate(`/jobwork/challans/${r.id}`)}
           page={page} pageSize={list.data?.page_size} total={list.data?.total} onPage={setPage}
           empty={<EmptyState title="No challans yet" description="Dispatch finished jobs from an open DC." />}
           columns={[
@@ -663,7 +663,7 @@ export function NewChallanPage() {
     lines: picked.map(([id, v]) => ({ dc_line_id: id, qty_ok: Number(v.ok) || 0, qty_returned: Number(v.ret) || 0, return_reason: v.reason || null })) }, key),
   { success: (c) => `Challan ${c.number} created`, invalidate: JW_KEYS, onSuccess: (c) => navigate(`/jobwork/challans/${c.id}?print=1`) });
   const set = (id: string, patch: Partial<{ ok: string; ret: string; reason: string }>) =>
-    setQtys({ ...qtys, [id]: { ok: "", ret: "", reason: "", ...qtys[id], ...patch } });
+    setQtys({ ...qtys, [id]: { ...(qtys[id] ?? { ok: "", ret: "", reason: "" }), ...patch } });
   const problems = picked.flatMap(([id, v]) => {
     const l = rows.find((x) => x.id === id);
     if (!l) return [];

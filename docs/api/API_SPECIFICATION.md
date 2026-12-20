@@ -68,6 +68,7 @@ Rules and screens: [`docs/yantirka/YANTIRKA_JOB_WORK.md`](../yantirka/YANTIRKA_J
 | POST | `/auth/change-password` | authenticated | Revokes other sessions |
 | POST | `/auth/password-reset/request` | public | Always 202 |
 | POST | `/auth/password-reset/confirm` | public | `{token, new_password}` |
+| POST | `/auth/admin-recovery` | public, rate-limited | `{email, recovery_token, new_password}`; production only, needs `ADMIN_RECOVERY_TOKEN` (32+ chars); resets an active Super Administrator once, revokes their sessions; `404` when unavailable, `401` wrong token or not a Super Administrator, `409` already used, `429` after 5 failures in an hour (15 min block) |
 
 ### ERP core
 | GET/PATCH | `/company` | `company.view` / `company.manage` |

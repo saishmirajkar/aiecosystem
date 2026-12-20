@@ -62,7 +62,10 @@ export function LoginPage() {
         <Field label="Password" htmlFor="password"><Input id="password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></Field>
         {error && <p className="rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad" role="alert">{error}</p>}
         <Button type="submit" variant="primary" className="w-full" loading={busy} disabled={!email || !password}>Sign in</Button>
-        <div className="text-center"><Link to="/reset-password" className="text-sm text-muted hover:text-fg">Forgot password?</Link></div>
+        <div className="flex justify-center gap-4 text-center">
+          <Link to="/reset-password" className="text-sm text-muted hover:text-fg">Forgot password?</Link>
+          <Link to="/admin-recovery" className="text-sm text-muted hover:text-fg">Administrator recovery</Link>
+        </div>
       </form>
     </AuthLayout>
   );
@@ -106,6 +109,71 @@ export function ResetPasswordPage() {
           <Button type="submit" variant="primary" className="w-full" loading={busy}>{token ? "Update password" : "Send reset link"}</Button>
         </form>
       )}
+      <div className="mt-4 text-center"><Link to="/login" className="text-sm text-muted hover:text-fg">Back to sign in</Link></div>
+    </AuthLayout>
+  );
+}
+
+export function AdminRecoveryPage() {
+  const navigate = useNavigate();
+  const [email, setEmail] = useState("");
+  const [recoveryToken, setRecoveryToken] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (password !== confirmPassword) {
+      setError("The new passwords do not match.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await api.post("/auth/admin-recovery", {
+        email,
+        recovery_token: recoveryToken,
+        new_password: password,
+      });
+      toast.success("Administrator password reset. Please sign in.");
+      navigate("/login", { replace: true });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.fieldErrors().new_password ?? err.message : errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <AuthLayout title="Administrator recovery" subtitle="One-time recovery for a production installation.">
+      <p className="mb-5 rounded-lg bg-surface-2 px-3 py-2.5 text-xs leading-relaxed text-muted">
+        Enter the one-time token set on the server as <span className="font-medium text-fg">ADMIN_RECOVERY_TOKEN</span>{" "}
+        (in Replit: Secrets). It must be at least 32 characters and works once, on a production installation only.
+      </p>
+      <form onSubmit={submit} className="space-y-4">
+        <Field label="Administrator email" htmlFor="recovery-email">
+          <Input id="recovery-email" type="email" autoComplete="username" autoCapitalize="none" value={email}
+            onChange={(e) => setEmail(e.target.value)} required />
+        </Field>
+        <Field label="One-time recovery token" htmlFor="recovery-token">
+          <Input id="recovery-token" type="password" autoComplete="off" value={recoveryToken}
+            onChange={(e) => setRecoveryToken(e.target.value)} required minLength={32} />
+        </Field>
+        <Field label="New password" htmlFor="recovery-password" hint="At least 10 characters with a mix of letters and numbers or symbols.">
+          <Input id="recovery-password" type="password" autoComplete="new-password" value={password}
+            onChange={(e) => setPassword(e.target.value)} required minLength={10} />
+        </Field>
+        <Field label="Confirm new password" htmlFor="recovery-confirm">
+          <Input id="recovery-confirm" type="password" autoComplete="new-password" value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)} required minLength={10} />
+        </Field>
+        {error && <p className="rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad" role="alert">{error}</p>}
+        <Button type="submit" variant="primary" className="w-full" loading={busy}
+          disabled={!email || recoveryToken.length < 32 || !password || !confirmPassword}>
+          Reset administrator password
+        </Button>
+      </form>
       <div className="mt-4 text-center"><Link to="/login" className="text-sm text-muted hover:text-fg">Back to sign in</Link></div>
     </AuthLayout>
   );

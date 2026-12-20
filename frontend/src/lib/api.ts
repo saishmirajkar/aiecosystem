@@ -20,13 +20,16 @@ export class ApiError extends Error {
     this.requestId = body.request_id;
   }
 
-  /** Field errors from a 422 validation response, keyed by the last path segment. */
+  /** Field errors from a 422 validation response, keyed by the last path segment or details.field. */
   fieldErrors(): Record<string, string> {
     const out: Record<string, string> = {};
     const errors = (this.details?.errors as { loc: string[]; msg: string }[] | undefined) ?? [];
     for (const e of errors) {
       const key = e.loc[e.loc.length - 1];
       if (key) out[key] = e.msg.replace(/^Value error, /, "");
+    }
+    if (typeof this.details?.field === "string" && this.details.field && !out[this.details.field]) {
+      out[this.details.field] = this.message;
     }
     return out;
   }

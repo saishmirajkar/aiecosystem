@@ -234,3 +234,31 @@ def test_reset_token_never_logged_in_production(client: TestClient, installed: d
     with caplog.at_level("WARNING", logger="above.auth"):
         client.post("/api/v1/auth/password-reset/request", json={"email": ADMIN_EMAIL})
     assert "reset-password?token=" not in caplog.text and "no mail backend" in caplog.text
+
+
+def test_admin_recovery_is_production_only_and_single_use(client: TestClient, installed: dict, monkeypatch) -> None:
+    from pydantic import SecretStr
+    from app.core.config import get_settings
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "admin_recovery_token", None)
+    unavailable = client.post("/api/v1/auth/admin-recovery", json={
+        "email": ADMIN_EMAIL, "recovery_token": "r" * 32, "new_password": "New-Admin-Pass-945!"})
+    assert unavailable.status_code == 404
+
+    monkeypatch.setattr(settings, "environment", "production")
+    monkeypatch.setattr(settings, "admin_recovery_token", SecretStr("r" * 32))
+    old_session = login(client, ADMIN_EMAIL)
+    response = client.post("/api/v1/auth/admin-recovery", json={
+        "email": ADMIN_EMAIL, "recovery_token": "x" * 32, "new_password": "New-Admin-Pass-945!"})
+    assert response.status_code == 401 and "x" * 32 not in response.text
+
+    response = client.post("/api/v1/auth/admin-recovery", json={
+        "email": ADMIN_EMAIL, "recovery_token": "r" * 32, "new_password": "New-Admin-Pass-945!"})
+    assert response.status_code == 200
+    assert client.get("/api/v1/auth/me", headers=old_session).status_code == 401
+    login(client, ADMIN_EMAIL, "New-Admin-Pass-945!")
+
+    response = client.post("/api/v1/auth/admin-recovery", json={
+        "email": ADMIN_EMAIL, "recovery_token": "r" * 32, "new_password": "Another-Admin-Pass-62!"})
+    assert response.status_code == 409
