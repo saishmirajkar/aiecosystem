@@ -24,6 +24,8 @@ export interface User {
   id: UUID; email: string; full_name: string; phone: string | null; job_title: string | null; is_active: boolean;
   last_login_at: string | null; created_at: string; roles: RoleBrief[]; departments: DepartmentBrief[];
   primary_department_id: UUID | null; warehouse_ids: UUID[];
+  /** The Workforce employee this login belongs to; daily_wage only for viewers with workforce.payroll. */
+  employee?: { id: UUID; employee_code: string; department_id: UUID; daily_wage: string | null } | null;
 }
 
 export interface Me extends User {

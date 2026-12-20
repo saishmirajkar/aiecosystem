@@ -56,6 +56,7 @@ class DcLineIn(InputSchema):
     qty_received: Decimal = Field(gt=0, le=10_000_000, max_digits=18, decimal_places=4)
     jobs_expected: int | None = Field(None, gt=0, le=10_000_000)  # default: qty × the product's jobs per unit
     raw_material: str | None = Field(None, max_length=200)
+    target_jobs_per_hour: Decimal | None = Field(None, gt=0, le=100_000, max_digits=10, decimal_places=2)  # needs jobwork.targets
 
 
 class DcIn(InputSchema):
@@ -79,6 +80,11 @@ class DcLineUpdate(InputSchema):
     qty_received: Decimal = Field(gt=0, le=10_000_000, max_digits=18, decimal_places=4)
     jobs_expected: int | None = Field(None, gt=0, le=10_000_000)
     reason: str = Field(min_length=3, max_length=500)
+
+
+class DcLineTargetIn(InputSchema):
+    """How many jobs one worker should finish in an hour on this line. Empty clears it."""
+    target_jobs_per_hour: Decimal | None = Field(None, gt=0, le=100_000, max_digits=10, decimal_places=2)
 
 
 class LogIn(InputSchema):

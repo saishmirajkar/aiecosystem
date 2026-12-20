@@ -3,7 +3,7 @@ import {
   ArrowLeftRight, Bell, Boxes, Building2, ChartNoAxesCombined, ClipboardCheck, ClipboardList, FileBarChart, Gauge, KeyRound,
   LayoutGrid, LogOut, Menu, Moon, PackageCheck, PackageSearch, Ruler, ScrollText, Settings2, ShieldCheck, Sparkles, Sun,
   TriangleAlert, Truck, UserRound, Users, Warehouse, Waypoints, X, Scale, ShoppingCart, Network,
-  CalendarDays, CalendarClock, Plane, Zap, Timer, Hourglass, IdCard, FileSpreadsheet, SlidersHorizontal, LineChart, Sun as SunIcon, Hammer,
+  CalendarDays, CalendarClock, Plane, Zap, Timer, Hourglass, IndianRupee, IdCard, FileSpreadsheet, SlidersHorizontal, LineChart, Sun as SunIcon, Hammer,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -70,6 +70,7 @@ const NAV: NavGroup[] = [
     { to: "/workforce/attendance", label: "Attendance", icon: <Timer />, perm: "workforce.view" },
     { to: "/workforce/overtime-records", label: "Overtime records", icon: <Hourglass />, perm: "workforce.view" },
     { to: "/workforce/employees", label: "Employees", icon: <IdCard />, perm: "workforce.view" },
+    { to: "/workforce/wages", label: "Wages & efficiency", icon: <IndianRupee />, perm: "workforce.payroll" },
     { to: "/workforce/payroll", label: "Payroll export", icon: <FileSpreadsheet />, perm: "workforce.payroll" },
     { to: "/workforce/reports", label: "Workforce reports", icon: <LineChart />, perm: "workforce.view" },
     { to: "/workforce/setup", label: "Workforce setup", icon: <SlidersHorizontal />, perm: "workforce.config" },

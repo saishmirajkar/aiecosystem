@@ -78,6 +78,7 @@ PERMISSIONS: list[PermissionDef] = [
     P("jobwork.log", "Log own finished jobs", "jobwork"),
     P("jobwork.log.manage", "Log and correct finished jobs for any worker", "jobwork"),
     P("jobwork.dispatch", "Create and cancel outward challans", "jobwork"),
+    P("jobwork.targets", "Set how many jobs per hour each DC line should take (drives efficiency)", "jobwork"),
 ]
 
 ALL_CODES: frozenset[str] = frozenset(p.code for p in PERMISSIONS)
@@ -93,7 +94,7 @@ DEFAULT_ROLES: dict[str, dict[str, object]] = {
     "company_admin": {
         "name": "Company Administrator",
         "description": "Administers company, users, roles and settings; full operational access.",
-        "permissions": sorted(ALL_CODES - {"inventory.negative_stock"}),
+        "permissions": sorted(ALL_CODES - {"inventory.negative_stock", "jobwork.targets"}),
     },
     "operations_manager": {
         "name": "Operations Manager",

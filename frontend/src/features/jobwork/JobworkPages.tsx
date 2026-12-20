@@ -205,6 +205,7 @@ export function DcDetailPage() {
   const navigate = useNavigate();
   const q = useQuery({ queryKey: ["jw-dc", id], queryFn: () => api.get<DcDetail>(`/jobwork/dcs/${id}`) });
   const [fix, setFix] = useState<DcLine | null>(null);
+  const [target, setTarget] = useState<DcLine | null>(null);
   const [del, setDel] = useState(false);
   const remove = useAction(() => api.del(`/jobwork/dcs/${id}`), { success: "DC deleted", invalidate: JW_KEYS, onSuccess: () => navigate("/jobwork/dcs") });
   if (q.error) return <ErrorState error={q.error} onRetry={q.refetch} />;
@@ -243,6 +244,9 @@ export function DcDetailPage() {
           { key: "r", header: "Ready", align: "right", cell: (r) => n(r.ready) },
           { key: "s", header: "Scrap / ret.", align: "right", hideBelow: "sm", cell: (r) => n(r.scrapped + r.returned) },
           { key: "m", header: "To make", align: "right", cell: (r) => <b className="num">{r.to_make}</b> },
+          { key: "t", header: "Target / hour", align: "right", cell: (r) => can("jobwork.targets")
+            ? <Button size="sm" variant="ghost" onClick={() => setTarget(r)} aria-label={`Set target for ${r.product.name}`}><span className="num">{r.target_jobs_per_hour ? `${qty(r.target_jobs_per_hour)} jobs` : "Set target"}</span></Button>
+            : <span className="num text-fg-2">{r.target_jobs_per_hour ? `${qty(r.target_jobs_per_hour)} jobs` : "—"}</span> },
           ...(can("jobwork.inward") ? [{ key: "x", header: "", align: "right" as const, cell: (r: DcLine) => <Button size="sm" variant="ghost" onClick={() => setFix(r)}>Correct</Button> }] : []),
         ]} />
       </Card>
@@ -275,9 +279,27 @@ export function DcDetailPage() {
       </Card>
 
       {fix && <CorrectLineDialog line={fix} onClose={() => setFix(null)} />}
+      {target && <TargetDialog line={target} onClose={() => setTarget(null)} />}
       <ConfirmDialog open={del} onOpenChange={setDel} title={`Delete DC ${d.dc_number}?`} tone="danger" confirmLabel="Delete"
         description="Only possible while nothing has been logged or dispatched on it." loading={remove.isPending} onConfirm={() => remove.mutate(undefined)} />
     </div>
+  );
+}
+
+/** Super admin: how many jobs one worker should finish in an hour on this item. Used for efficiency. */
+function TargetDialog({ line, onClose }: { line: DcLine; onClose: () => void }) {
+  const [v, setV] = useState(line.target_jobs_per_hour ? String(Number(line.target_jobs_per_hour)) : "");
+  const save = useAction(() => api.put(`/jobwork/dc-lines/${line.id}/target`, { target_jobs_per_hour: v.trim() ? v.trim() : null }),
+    { success: v.trim() ? "Target saved" : "Target cleared", invalidate: [...JW_KEYS, ["wf-wages"]], onSuccess: onClose });
+  const minutes = Number(v) > 0 ? 60 / Number(v) : null;
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()} title={`Target for ${line.product.name}`}
+      description="How many jobs one worker should finish in an hour on this item. Efficiency compares what each worker finishes with this."
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={save.isPending} disabled={!!v && !(Number(v) > 0)} onClick={() => save.mutate(undefined)}>Save</Button></>}>
+      <Field label="Jobs per hour" htmlFor="tg" hint={minutes ? `About ${minutes >= 1 ? `${Number(minutes.toFixed(1))} min` : `${Math.round(minutes * 60)} s`} a job. Leave empty to clear.` : "Leave empty to clear."}>
+        <Input id="tg" type="number" min={0} step="0.5" inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} />
+      </Field>
+    </Dialog>
   );
 }
 
@@ -298,20 +320,23 @@ function CorrectLineDialog({ line, onClose }: { line: DcLine; onClose: () => voi
 }
 
 // ------------------------------------------------------------------ inward
-interface LineDraft { product_id: string; qty_received: string; jobs_expected: string }
+interface LineDraft { product_id: string; qty_received: string; jobs_expected: string; target: string }
 
 export function InwardPage() {
   const navigate = useNavigate();
+  const { can } = useAuth();
+  const canTarget = can("jobwork.targets");
   const customers = useCustomers();
   const [key] = useState(newIdempotencyKey);
   const [f, setF] = useState({ customer_id: "", dc_number: "", dc_date: today(), received_on: today(), vehicle_no: "", notes: "" });
-  const [lines, setLines] = useState<LineDraft[]>([{ product_id: "", qty_received: "", jobs_expected: "" }]);
+  const [lines, setLines] = useState<LineDraft[]>([{ product_id: "", qty_received: "", jobs_expected: "", target: "" }]);
   const products = useJobProducts(f.customer_id || undefined);
   const [adding, setAdding] = useState<"customer" | "product" | null>(null);
   const byId = useMemo(() => new Map((products.data ?? []).map((p) => [p.id, p])), [products.data]);
   const save = useAction(() => api.post<Dc>("/jobwork/dcs", {
     ...f, dc_date: f.dc_date || null, vehicle_no: f.vehicle_no || null, notes: f.notes || null,
-    lines: lines.filter((l) => l.product_id).map((l) => ({ product_id: l.product_id, qty_received: l.qty_received, jobs_expected: l.jobs_expected ? Number(l.jobs_expected) : null })),
+    lines: lines.filter((l) => l.product_id).map((l) => ({ product_id: l.product_id, qty_received: l.qty_received, jobs_expected: l.jobs_expected ? Number(l.jobs_expected) : null,
+      ...(canTarget && l.target ? { target_jobs_per_hour: l.target } : {}) })),
   }, key), { success: (d) => `DC ${d.dc_number} recorded`, invalidate: JW_KEYS, onSuccess: (d) => navigate(`/jobwork/dcs/${d.id}`) });
   const valid = f.customer_id && f.dc_number.trim() && lines.some((l) => l.product_id && Number(l.qty_received) > 0);
   const jobsFor = (l: LineDraft) => {
@@ -348,7 +373,7 @@ export function InwardPage() {
             const p = byId.get(l.product_id);
             const jobs = jobsFor(l);
             return (
-              <div key={i} className="grid gap-3 rounded-lg border border-line p-3 sm:grid-cols-[1fr_8rem_7rem_auto] sm:items-end">
+              <div key={i} className={cn("grid gap-3 rounded-lg border border-line p-3 sm:items-end", canTarget ? "sm:grid-cols-[1fr_7rem_6rem_6rem_auto]" : "sm:grid-cols-[1fr_8rem_7rem_auto]")}>
                 <Field label="Final product" htmlFor={`in-p${i}`}>
                   <Select id={`in-p${i}`} value={l.product_id} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, product_id: e.target.value } : x)))}>
                     <option value="">{f.customer_id ? "Choose product" : "Choose the customer first"}</option>
@@ -360,11 +385,14 @@ export function InwardPage() {
                 <Field label="Jobs" htmlFor={`in-j${i}`} hint={p && Number(p.jobs_per_unit) !== 1 ? `${qty(p.jobs_per_unit)} per ${p.unit}` : undefined}>
                   <Input id={`in-j${i}`} inputMode="numeric" placeholder={jobs ? String(jobs) : ""} value={l.jobs_expected}
                     onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, jobs_expected: e.target.value } : x)))} /></Field>
+                {canTarget && <Field label="Jobs / hour" htmlFor={`in-t${i}`}>
+                  <Input id={`in-t${i}`} type="number" min={0} inputMode="decimal" placeholder="Target" value={l.target}
+                    onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, target: e.target.value } : x)))} /></Field>}
                 <Button variant="ghost" size="icon" aria-label="Remove line" disabled={lines.length === 1} onClick={() => setLines(lines.filter((_, j) => j !== i))}><Trash2 /></Button>
               </div>
             );
           })}
-          <Button size="sm" onClick={() => setLines([...lines, { product_id: "", qty_received: "", jobs_expected: "" }])}><Plus />Another item on this DC</Button>
+          <Button size="sm" onClick={() => setLines([...lines, { product_id: "", qty_received: "", jobs_expected: "", target: "" }])}><Plus />Another item on this DC</Button>
         </div>
         <Field label="Notes" htmlFor="in-n" className="mt-5"><Textarea id="in-n" value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></Field>
         <div className="mt-5 flex justify-end gap-2">

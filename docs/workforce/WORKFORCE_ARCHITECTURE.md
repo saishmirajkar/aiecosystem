@@ -40,6 +40,7 @@ backend/app/modules/workforce/
   people.py         employees, teams, skills, designations, locations, holidays, portal access
   shifts.py         templates, patterns, shift generation, positions, assignments, copy week
   roster.py         the roster screen: people × days, give a person a timing on chosen days, remove it
+  wages.py          wages from attendance hours (daily wage ÷ 8, overtime at the policy rate) and job efficiency
   leave.py          leave types, balances, requests, approval, cancellation
   eligibility.py    the rule engine used for notification, listing, claim and manual assignment
   marketplace.py    vacancy → opportunity, publish, claim (atomic), expire, extend, withdraw, manual assign, conflicts
@@ -108,6 +109,31 @@ erDiagram
 * partial unique index: one `assigned` row per position → staffing can never exceed positions;
 * `EXCLUDE USING gist (employee_id WITH =, tstzrange(start_at, end_at) WITH &&) WHERE status = 'assigned'`
   → an employee can never hold two overlapping shifts (requires the trusted `btree_gist` extension).
+
+### Users are employees in one step
+The **New user** form (Settings → Users) has a box, ticked by default: *Works in the factory (add to
+Workforce)*, with a required **Daily wage (₹)** and an optional employee code (empty = next free `EMP-` number).
+Saving creates the user, the employee record (linked to the user, in the user's primary department), and adds
+the Employee role, all in one transaction. It needs `users.manage` plus `workforce.employees.manage` and
+`workforce.payroll`; without them the box is hidden, and the API refuses the request without leaving a
+half-made user behind. Editing a user who is not yet an employee shows the same box; for one who is, it
+changes the daily wage. Wage amounts are never written into the audit diff, only the fact that they changed.
+
+### Wages & efficiency (Workforce → Wages & efficiency, `workforce.payroll`)
+* **Pay.** Hourly rate = daily wage ÷ 8 (stored in `base_hourly_rate` too, so overtime records and payroll
+  export use the same figure). Employees with no daily wage fall back to their hourly rate. Each attendance day is
+  split by the existing overtime calculation (`overtime.compute_week`): regular hours at the hourly rate,
+  overtime hours (default: after 9 h a day or 48 h a week, and all hours on a weekly off or holiday) at the policy
+  multiplier (default 2×), plus any night allowance. This is an estimate from attendance; payroll export still
+  pays only approved overtime records.
+* **Efficiency.** The super admin sets **jobs per hour** on each DC line (`jobwork.targets`). For a day,
+  standard time = Σ jobs ÷ target, efficiency = standard time ÷ hours worked. A day counts only when the person
+  has hours, logged jobs, and every line they logged that day has a target; other days are listed with the
+  reason ("No hours recorded this day", "Some jobs have no target") and left out of the total. 100 % or more is
+  green, 80–99 % amber, below 80 % red.
+* **Screen.** Period (this/last month, this/last week, dates up to 62 days) and department; totals for wages,
+  hours, jobs and efficiency; one row per active employee in scope. Clicking a row opens the day-by-day view: in –
+  out, hours (overtime), pay, the DCs worked with their targets, efficiency or the reason it was not measured.
 
 ### The roster (main schedule screen)
 The schedule opens on the roster: people down the side, the seven days across the top. A manager clicks a
@@ -246,6 +272,7 @@ Conventions as in the ERP: JSON, decimals as strings, pagination `page`/`page_si
 | Employees | `GET/POST /employees`, `GET/PATCH /employees/{id}`, `POST /employees/{id}/portal-access`, skills, teams |
 | Reference | `/workforce/designations`, `/skills`, `/teams`, `/locations`, `/holidays`, `/shift-templates`, `/shift-patterns`, `/workforce/policies`, `/overtime/policies`, `/leave/types` |
 | Shifts | `GET/POST /shifts`, `PATCH /shifts/{id}`, `POST /shifts/{id}/cancel`, `GET /shifts/calendar`, `POST /shifts/generate`, `POST /shifts/copy-week`, `POST /shifts/{id}/assignments`, `POST /assignments/{id}/release` |
+| Wages | `GET /workforce/wages?date_from=&date_to=&department_id=`, `GET /workforce/wages/{employee_id}?date_from=&date_to=` |
 | Roster | `GET /workforce/roster?week_start=&department_id=`, `POST /workforce/roster/check`, `POST /workforce/roster/set`, `POST /workforce/roster/remove` |
 | Leave | `GET/POST /leave/requests`, `GET /leave/requests/{id}`, `POST …/submit`, `…/approve`, `…/reject`, `…/cancel`, `…/attachments`, `GET /leave/balances`, `GET /leave/preview` |
 | Overtime | `GET /overtime/opportunities`, `GET /overtime/opportunities/{id}`, `POST …/claim`, `…/publish`, `…/extend`, `…/renotify`, `…/cancel`, `…/assign`, `POST /overtime/opportunities` (manual), `GET /overtime/my-assignments`, `POST /assignments/{id}/withdraw`, `GET /workforce/conflicts`, `POST /workforce/conflicts/{id}/resolve` |
@@ -266,7 +293,7 @@ Conventions as in the ERP: JSON, decimals as strings, pagination `page`/`page_si
 | `workforce.overtime.approve` — approve overtime records | | ✓ | ✓ | ✓ |
 | `workforce.employees.manage` | | | ✓ | ✓ |
 | `workforce.config` — templates, patterns, teams, skills, leave types, policies, holidays | | | ✓ | ✓ |
-| `workforce.payroll` — rates and payroll exports | | | ✓ | ✓ |
+| `workforce.payroll` — daily wages, rates, wages & efficiency, payroll exports | | | ✓ | ✓ |
 | `workforce.all_departments` — scope beyond own departments | | | ✓ | ✓ |
 
 Scope is enforced in every service call: employees see only themselves; managers see employees in

@@ -9,7 +9,7 @@ export interface Employee extends EmpBrief {
   employment_type: string; date_of_joining: string | null; work_location_id: UUID | null; work_location_name: string | null;
   designation_id: UUID | null; manager_id: UUID | null; manager_name: string | null; overtime_eligible: boolean; has_login: boolean;
   teams: { id: UUID; name: string }[]; skills: { skill_id: UUID; code: string; name: string; level: number; valid_until: string | null }[];
-  base_hourly_rate?: Dec | null;
+  base_hourly_rate?: Dec | null; daily_wage?: Dec | null;
   // detail only
   date_of_leaving?: string | null; shift_pattern_id?: UUID | null; shift_pattern_name?: string | null; pattern_anchor_date?: string | null;
   weekly_hour_limit?: Dec | null; overtime_policy_id?: UUID | null; emergency_contact_name?: string | null; emergency_contact_phone?: string | null;

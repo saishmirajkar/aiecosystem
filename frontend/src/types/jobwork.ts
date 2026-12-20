@@ -16,6 +16,8 @@ export interface DcTotals { jobs_expected: number; finished: number; scrapped: n
 export interface DcLine extends Omit<DcTotals, never> {
   id: UUID; line_no: number; product: { id: UUID; code: string; name: string }; raw_material: string | null; qty_received: string; unit: string;
   balanced: boolean; closed_pct: number;
+  /** Jobs one worker should finish in an hour (set by the super admin); drives efficiency. */
+  target_jobs_per_hour: string | null;
 }
 
 export interface Dc {

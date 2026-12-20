@@ -48,7 +48,8 @@ def line_out(ln: InwardDCLine) -> dict[str, Any]:
     return {"id": ln.id, "line_no": ln.line_no, "product": {"id": ln.product.id, "code": ln.product.code, "name": ln.product.name},
             "raw_material": ln.raw_material, "qty_received": ln.qty_received, "unit": ln.unit, "jobs_expected": ln.jobs_expected,
             "finished": ln.finished, "scrapped": ln.scrapped, "dispatched": ln.dispatched, "returned": ln.returned,
-            "to_make": ln.to_make, "ready": ln.ready, "balanced": ln.is_balanced, "closed_pct": pct}
+            "to_make": ln.to_make, "ready": ln.ready, "balanced": ln.is_balanced, "closed_pct": pct,
+            "target_jobs_per_hour": ln.target_jobs_per_hour}
 
 
 def _totals(lines: Iterable[InwardDCLine]) -> dict[str, int]:
@@ -162,6 +163,8 @@ def create_dc(db: Session, actor: Actor, data: s.DcIn) -> InwardDC:
                   received_on=data.received_on or today(db), vehicle_no=data.vehicle_no, notes=data.notes, created_by=actor.user_id)
     if dc.received_on > today(db):
         raise ValidationFailed("Received date cannot be in the future")
+    if any(ln.target_jobs_per_hour is not None for ln in data.lines):
+        actor.require("jobwork.targets")
     for i, ln in enumerate(data.lines, start=1):
         product = get(db, JobProduct, ln.product_id, "Product")
         if not product.is_active:
@@ -170,7 +173,8 @@ def create_dc(db: Session, actor: Actor, data: s.DcIn) -> InwardDC:
             raise ValidationFailed(f"{product.name} belongs to another customer")
         jobs = ln.jobs_expected or _jobs_for(product, ln.qty_received)
         dc.lines.append(InwardDCLine(line_no=i, product_id=product.id, product=product, qty_received=ln.qty_received, unit=product.unit,
-                                     raw_material=ln.raw_material or product.raw_material, jobs_expected=jobs))
+                                     raw_material=ln.raw_material or product.raw_material, jobs_expected=jobs,
+                                     target_jobs_per_hour=ln.target_jobs_per_hour))
     db.add(dc)
     try:
         with db.begin_nested():
@@ -205,6 +209,17 @@ def update_dc_line(db: Session, actor: Actor, line_id: uuid.UUID, data: s.DcLine
     _refresh(db, [ln.dc])
     audit(db, actor, "jobwork.dc.line_correct", "jw_inward_dc_line", ln.id,
           {"before": before, "after": {"qty_received": data.qty_received, "jobs_expected": jobs}, "reason": data.reason})
+    return ln.dc
+
+
+def set_line_target(db: Session, actor: Actor, line_id: uuid.UUID, data: s.DcLineTargetIn) -> InwardDC:
+    actor.require("jobwork.targets")
+    ln = get(db, InwardDCLine, line_id, "DC line")
+    before = ln.target_jobs_per_hour
+    ln.target_jobs_per_hour = data.target_jobs_per_hour
+    db.flush()
+    audit(db, actor, "jobwork.dc.line_target", "jw_inward_dc_line", ln.id,
+          {"from": before, "to": data.target_jobs_per_hour, "dc_number": ln.dc.dc_number})
     return ln.dc
 
 

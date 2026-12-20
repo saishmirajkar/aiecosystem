@@ -85,6 +85,7 @@ class InwardDCLine(UUIDPk, Timestamps, Base):
         CheckConstraint("qty_received > 0", name="qty_received_positive"),
         CheckConstraint("jobs_expected > 0", name="jobs_expected_positive"),
         CheckConstraint("finished >= 0 AND scrapped >= 0 AND dispatched >= 0 AND returned >= 0", name="counters_non_negative"),
+        CheckConstraint("target_jobs_per_hour IS NULL OR target_jobs_per_hour > 0", name="target_positive"),
         CheckConstraint("finished + scrapped + returned <= jobs_expected", name="not_more_than_received"),
         CheckConstraint("dispatched <= finished", name="dispatch_not_more_than_finished"),
     )
@@ -99,6 +100,7 @@ class InwardDCLine(UUIDPk, Timestamps, Base):
     scrapped: Mapped[int] = mapped_column(Integer, default=0)     # spoiled during work
     dispatched: Mapped[int] = mapped_column(Integer, default=0)   # finished jobs sent back on our challans
     returned: Mapped[int] = mapped_column(Integer, default=0)     # unworked / rejected pieces sent back
+    target_jobs_per_hour: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))  # set by the super admin; drives efficiency
     dc: Mapped[InwardDC] = relationship(back_populates="lines", lazy="joined")
     product: Mapped[JobProduct] = relationship(lazy="joined")
 

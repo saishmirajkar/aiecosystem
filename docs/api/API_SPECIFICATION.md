@@ -35,6 +35,7 @@ Rules and screens: [`docs/yantirka/YANTIRKA_JOB_WORK.md`](../yantirka/YANTIRKA_J
 | GET · POST | `/jobwork/dcs` | view · `jobwork.inward` | create takes **Idempotency-Key**; `409 dc_exists` (per customer, case-insensitive) |
 | GET · PATCH · DELETE | `/jobwork/dcs/{id}` | view · `jobwork.inward` | delete only while untouched |
 | PATCH | `/jobwork/dc-lines/{id}` | `jobwork.inward` | correction with reason; never below jobs already used |
+| PUT | `/jobwork/dc-lines/{id}/target` | `jobwork.targets` (super admin only by default) | `{target_jobs_per_hour: "12" \| null}`; returns the DC. Lines on `POST /jobwork/dcs` may also carry `target_jobs_per_hour`, which needs the same permission |
 | GET | `/jobwork/open-lines?customer_id=&for_dispatch=` | any job-work permission | |
 | GET · POST | `/jobwork/logs` | `jobwork.log` / `jobwork.log.manage` | create takes **Idempotency-Key**; `409 more_than_left`; workers: today, own |
 | PATCH · POST | `/jobwork/logs/{id}` · `/jobwork/logs/{id}/delete` | owner today / `jobwork.log.manage` | reason required; `409 already_dispatched` |
@@ -76,6 +77,13 @@ Rules and screens: [`docs/yantirka/YANTIRKA_JOB_WORK.md`](../yantirka/YANTIRKA_J
 | POST | `/company/logo` | `company.manage` (upload) |
 | GET/POST | `/users` | `users.view` / `users.manage` |
 | GET/PATCH | `/users/{id}` | `users.view` / `users.manage` |
+
+`POST /users` and `PATCH /users/{id}` accept `workforce: {daily_wage, department_id?, employee_code?, overtime_eligible?}`.
+It creates the linked employee (or, for an existing one, changes the daily wage) and adds the Employee role, in the same
+transaction. Needs `workforce.employees.manage` and `workforce.payroll` as well (403 otherwise, nothing saved);
+`422 validation_failed` with `field: department_id` when the user has no department; `409` for a taken employee code.
+User responses carry `employee: {id, employee_code, department_id, daily_wage}` (`daily_wage` only for viewers with
+`workforce.payroll`).
 | POST | `/users/{id}/activate`, `/users/{id}/deactivate`, `/users/{id}/set-password` | `users.manage` |
 | GET/POST | `/roles` · GET/PATCH/DELETE `/roles/{id}` | `roles.view` / `roles.manage` |
 | GET | `/permissions` | `roles.view` |
@@ -149,6 +157,8 @@ Full design, rules and data model: [`docs/workforce/WORKFORCE_ARCHITECTURE.md`](
 | GET | `/shifts` · `/shifts/calendar` · `/shifts/{id}` · `/shifts/{id}/candidates` | view in scope | positions, vacancies, people on leave |
 | POST · PATCH | `/shifts` · `/shifts/{id}` · `/shifts/{id}/cancel` · `/shifts/{id}/assignments` · `/assignments/{id}/release` | `workforce.schedule` | soft rules need `override_rules` + reason |
 | POST | `/shifts/generate` · `/shifts/copy-week` | `workforce.schedule` | never double-books; returns what was skipped; copy-week without `department_id` copies every department in scope |
+| GET | `/workforce/wages?date_from=&date_to=&department_id=` | `workforce.payroll` (people in scope) | default this month to today, at most 62 days; per active employee: daily wage, hourly rate, days, worked / regular / overtime minutes, regular / overtime / total pay, jobs done and spoiled, efficiency % and measured / unmeasured days; totals |
+| GET | `/workforce/wages/{employee_id}?date_from=&date_to=` | `workforce.payroll` | the same summary plus one row per day: in / out, minutes, pay, jobs per DC line with target and standard minutes, efficiency or `not_measured_reason` |
 | GET | `/workforce/roster?week_start=&department_id=` | `workforce.view` (people in scope) | per person per day: shifts, leave, week off or holiday; week hours and limit; day totals and open positions; quick-pick timings |
 | POST | `/workforce/roster/check` | `workforce.schedule` | same body as `set`; returns each day's result and warnings, saves nothing |
 | POST | `/workforce/roster/set` | `workforce.schedule` | `{employee_id, dates[], start_time, end_time, break_minutes?, name?, confirm_warnings?, reason?}`; leave days skipped; 409 `rules_failed` with `details.results` until warnings are confirmed |

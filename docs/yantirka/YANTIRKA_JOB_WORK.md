@@ -64,6 +64,9 @@ jw_customers ─┬─< jw_products (customer optional; jobs_per_unit; drawing n
 Counters on the DC line are kept in step with logs and challans inside the same transaction.
 Cancelling a challan reverses its counters and reopens the DC. Its number is never reused.
 
+Migration `yh02` adds `jw_inward_dc_lines.target_jobs_per_hour` (optional, > 0) and
+`employees.daily_wage` (optional, ≥ 0).
+
 Workforce additions:
 
 - `workforce_locations`: `latitude`, `longitude`, `radius_m` (default 150), `location_check`.
@@ -113,6 +116,7 @@ Check-out: location checked again (no code); distance stored.
 | | **Dispatch** · **New challan** | pick a customer, "All" fills what is ready; return unworked pieces with reason; printable challan quoting the customer's DC numbers |
 | | **Output report** | jobs per worker per DC per day, days without check-in; CSV |
 | | **Customers & products** | masters; jobs per unit |
+| Owner (super admin) | DC detail · **Target / hour** | how many jobs an hour each DC line should take; drives efficiency on Workforce → Wages & efficiency. Can also be typed on Inward DC |
 | Employee (phone) | **Home** | check in / out (location + emailed code) |
 | | **Work** | tap a DC, type jobs (+5/+10/+20/+50), optional spoiled with reason; today's entries; this week's chart |
 
@@ -125,12 +129,15 @@ Check-out: location checked again (no code); distance stored.
 | `jobwork.log` (own work, today) | ✓ | ✓ | |
 | `jobwork.log.manage` (anyone, back-dated) | ✓ | | |
 | `jobwork.dispatch` | ✓ | | |
+| `jobwork.targets` (jobs per hour on DC lines) | | | |
 
-The Owner / Super Administrator has everything. Roles can be edited in Settings → Roles.
+The Owner / Super Administrator has everything. `jobwork.targets` is held only by the Super Administrator
+(not even Company Administrator) unless it is added to a role by hand. Roles can be edited in Settings → Roles.
 
 ## 6. API
 
 All under `/api/v1/jobwork` (see the catalogue in [`API_SPECIFICATION.md`](../api/API_SPECIFICATION.md)).
+Targets: `PUT /jobwork/dc-lines/{line_id}/target` (`{"target_jobs_per_hour": "12" | null}`).
 Check-in: `GET /attendance/check-in/status`, `POST /attendance/check-in/start`,
 `POST /attendance/check-in/verify`; factory area: `PUT /workforce/locations/{id}/factory-area`.
 

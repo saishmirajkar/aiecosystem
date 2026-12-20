@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import uuid
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.common import audit, diff
+from app.core.database import utcnow
 from app.core.deps import Actor
 from app.core.errors import Conflict, NotFound, ValidationFailed
 from app.core.security import hash_password, validate_password_strength
@@ -16,7 +18,7 @@ from app.models import (
     UserDepartment, WorkLocation,
 )
 from app.modules.workforce import schemas as s
-from app.modules.workforce.core import Scope, employee_brief, get_employee
+from app.modules.workforce.core import Scope, company_tz, employee_brief, get_employee
 
 REF_MODELS = {"locations": WorkLocation, "designations": Designation, "skills": Skill}
 
@@ -144,6 +146,7 @@ def employee_out(db: Session, e: Employee, scope: Scope, *, detail: bool = False
         })
     if show_rate:
         out["base_hourly_rate"] = e.base_hourly_rate
+        out["daily_wage"] = e.daily_wage
     return out
 
 
@@ -197,14 +200,16 @@ def create_employee(db: Session, actor: Actor, data: s.EmployeeCreate) -> Employ
         raise Conflict(f"Employee code '{data.employee_code}' is already used")
     payload = data.model_dump(exclude={"skills", "team_ids"})
     _validate_refs(db, payload)
-    if payload.get("base_hourly_rate") is not None:
+    if payload.get("base_hourly_rate") is not None or payload.get("daily_wage") is not None:
         actor.require("workforce.payroll")
+    if payload.get("daily_wage") is not None:
+        payload["base_hourly_rate"] = hourly_from_daily(payload["daily_wage"])
     e = Employee(**payload, created_by=actor.user_id, updated_by=actor.user_id)
     db.add(e)
     db.flush()
     _set_skills_teams(db, e, [k.model_dump() for k in data.skills], data.team_ids)
     audit(db, actor, "workforce.employee.create", "employee", e.id,
-          {k: v for k, v in data.model_dump().items() if k not in ("base_hourly_rate",)})
+          {k: v for k, v in data.model_dump().items() if k not in ("base_hourly_rate", "daily_wage")})
     return e
 
 
@@ -214,17 +219,65 @@ def update_employee(db: Session, actor: Actor, employee_id: uuid.UUID, data: s.E
     payload = data.model_dump(exclude_unset=True)
     skills = payload.pop("skills", None)
     teams = payload.pop("team_ids", None)
-    if "base_hourly_rate" in payload:
+    if "base_hourly_rate" in payload or "daily_wage" in payload:
         actor.require("workforce.payroll")
+    if payload.get("daily_wage") is not None:
+        payload["base_hourly_rate"] = hourly_from_daily(payload["daily_wage"])
     merged = {"shift_pattern_id": e.shift_pattern_id, "pattern_anchor_date": e.pattern_anchor_date, **payload}
     _validate_refs(db, merged, e.id)
     changes = diff(e, payload)
     _set_skills_teams(db, e, skills, teams)
     e.updated_by = actor.user_id
-    if "base_hourly_rate" in changes:
-        changes["base_hourly_rate"] = "changed"  # amounts are kept out of the audit diff
+    for k in ("base_hourly_rate", "daily_wage"):
+        if k in changes:
+            changes[k] = "changed"  # amounts are kept out of the audit diff
     audit(db, actor, "workforce.employee.update", "employee", e.id, {**changes, **({"skills": "updated"} if skills is not None else {}),
                                                                      **({"team_ids": teams} if teams is not None else {})})
+    return e
+
+
+HOURS_PER_DAY = Decimal("8")  # the daily wage pays for 8 hours
+
+
+def hourly_from_daily(daily_wage: Decimal) -> Decimal:
+    return (Decimal(daily_wage) / HOURS_PER_DAY).quantize(Decimal("0.0001"))
+
+
+def next_employee_code(db: Session, prefix: str = "EMP-") -> str:
+    """Next free code like EMP-124 (one more than the highest number in use with that prefix)."""
+    codes = db.execute(select(Employee.employee_code).where(Employee.employee_code.ilike(f"{prefix}%"))).scalars().all()
+    nums = [int(c[len(prefix):]) for c in codes if c[len(prefix):].isdigit()]
+    width = max([len(c[len(prefix):]) for c in codes if c[len(prefix):].isdigit()], default=3)
+    return f"{prefix}{str(max(nums, default=100) + 1).zfill(width)}"
+
+
+def employee_for_user(db: Session, user_id: uuid.UUID) -> Employee | None:
+    return db.execute(select(Employee).where(Employee.user_id == user_id)).unique().scalar_one_or_none()
+
+
+def create_for_user(db: Session, actor: Actor, user: User, data: s.UserWorkforceIn) -> Employee:
+    """Called when a login is created (or edited) on the Users page with 'Works in the factory' ticked.
+
+    The same permission checks as the Employees page apply (employee management, and payroll for the wage).
+    The login also gets the Employee role, so the person sees their own shifts, leave and job log.
+    """
+    if employee_for_user(db, user.id) is not None:
+        raise Conflict("This login is already a Workforce employee")
+    dept = data.department_id or next((d.department_id for d in user.departments if d.is_primary), None) \
+        or next((d.department_id for d in user.departments), None)
+    if dept is None:
+        raise ValidationFailed("Choose the department this person works in", details={"field": "department_id"})
+    first, _, last = user.full_name.strip().partition(" ")
+    e = create_employee(db, actor, s.EmployeeCreate(
+        employee_code=data.employee_code or next_employee_code(db), first_name=first, last_name=last.strip() or None,
+        email=None if user.email.endswith(".invalid") else user.email, phone=user.phone, department_id=dept,
+        overtime_eligible=data.overtime_eligible, daily_wage=data.daily_wage, date_of_joining=utcnow().astimezone(company_tz(db)).date()))
+    e.user_id = user.id
+    role = db.execute(select(Role).where(Role.code == "employee")).scalar_one_or_none()
+    if role is not None and role not in user.roles:
+        user.roles = [*user.roles, role]
+    db.flush()
+    audit(db, actor, "workforce.employee.link_user", "employee", e.id, {"user_id": user.id, "from": "users_page"})
     return e
 
 

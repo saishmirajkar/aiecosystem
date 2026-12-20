@@ -46,15 +46,19 @@ def get_company(db: Session) -> Company | None:
     return db.execute(select(Company).limit(1)).scalar_one_or_none()
 
 
-def user_out(db: Session, user: User) -> dict[str, Any]:
+def user_out(db: Session, user: User, viewer: Actor | None = None) -> dict[str, Any]:
+    from app.models import Employee
     wh = db.execute(select(user_warehouse_access.c.warehouse_id).where(user_warehouse_access.c.user_id == user.id)).scalars().all()
     primary = next((d.department_id for d in user.departments if d.is_primary), None)
+    emp = db.execute(select(Employee).where(Employee.user_id == user.id)).unique().scalar_one_or_none()
     return {
         **{k: getattr(user, k) for k in ("id", "email", "full_name", "phone", "job_title", "is_active", "last_login_at", "created_at")},
         "roles": user.roles,
         "departments": [d.department for d in user.departments],
         "primary_department_id": primary,
         "warehouse_ids": list(wh),
+        "employee": {"id": emp.id, "employee_code": emp.employee_code, "department_id": emp.department_id,
+                     "daily_wage": emp.daily_wage if viewer is not None and viewer.has("workforce.payroll") else None} if emp else None,
     }
 
 
@@ -331,6 +335,9 @@ def create_user(db: Session, actor: Actor, data: s.UserCreate) -> User:
     db.flush()
     _set_warehouses(db, user.id, data.warehouse_ids)
     audit(db, actor, "user.create", "user", user.id, {"email": user.email, "roles": [r.code for r in roles]})
+    if data.workforce is not None:
+        from app.modules.workforce.people import create_for_user
+        create_for_user(db, actor, user, data.workforce)
     return user
 
 
@@ -357,6 +364,14 @@ def update_user(db: Session, actor: Actor, user_id: uuid.UUID, data: s.UserUpdat
         changes["warehouse_ids"] = [str(w) for w in data.warehouse_ids]
     user.updated_by = actor.user_id
     audit(db, actor, "user.update", "user", user.id, changes)
+    if data.workforce is not None:
+        from app.modules.workforce import people
+        from app.modules.workforce.schemas import EmployeeUpdate
+        emp = people.employee_for_user(db, user.id)
+        if emp is None:
+            people.create_for_user(db, actor, user, data.workforce)
+        else:
+            people.update_employee(db, actor, emp.id, EmployeeUpdate(daily_wage=data.workforce.daily_wage))
     return user
 
 

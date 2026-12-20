@@ -165,7 +165,7 @@ def upload_logo(db: DB, file: UploadFile = File(...), actor: Actor = Depends(req
 
 # ------------------------------------------------------------------ users
 @router.get("/users", response_model=Page[s.UserOut], tags=["users"])
-def list_users(db: DB, _: Actor = Depends(require_permission("users.view")),
+def list_users(db: DB, actor: Actor = Depends(require_permission("users.view")),
                q: str | None = None, is_active: bool | None = None, role_id: uuid.UUID | None = None,
                page: int = Query(1, ge=1), page_size: int = Query(25, ge=1, le=200), sort: str | None = None):
     stmt = select(User)
@@ -178,43 +178,43 @@ def list_users(db: DB, _: Actor = Depends(require_permission("users.view")),
         stmt = stmt.where(User.roles.any(Role.id == role_id))
     stmt = apply_sort(stmt, sort, {"full_name": User.full_name, "email": User.email, "created_at": User.created_at,
                                    "last_login_at": User.last_login_at}, User.full_name)
-    return paginate(db, stmt, page, page_size, lambda u: svc.user_out(db, u))
+    return paginate(db, stmt, page, page_size, lambda u: svc.user_out(db, u, actor))
 
 
 @router.post("/users", response_model=s.UserOut, status_code=201, tags=["users"])
 def create_user(data: s.UserCreate, db: DB, actor: Actor = Depends(require_permission("users.manage"))):
     user = svc.create_user(db, actor, data)
     db.commit()
-    return svc.user_out(db, user)
+    return svc.user_out(db, user, actor)
 
 
 @router.get("/users/{user_id}", response_model=s.UserOut, tags=["users"])
-def get_user(user_id: uuid.UUID, db: DB, _: Actor = Depends(require_permission("users.view"))):
+def get_user(user_id: uuid.UUID, db: DB, actor: Actor = Depends(require_permission("users.view"))):
     user = db.get(User, user_id)
     if user is None:
         raise NotFound("User not found")
-    return svc.user_out(db, user)
+    return svc.user_out(db, user, actor)
 
 
 @router.patch("/users/{user_id}", response_model=s.UserOut, tags=["users"])
 def update_user(user_id: uuid.UUID, data: s.UserUpdate, db: DB, actor: Actor = Depends(require_permission("users.manage"))):
     user = svc.update_user(db, actor, user_id, data)
     db.commit()
-    return svc.user_out(db, user)
+    return svc.user_out(db, user, actor)
 
 
 @router.post("/users/{user_id}/activate", response_model=s.UserOut, tags=["users"])
 def activate_user(user_id: uuid.UUID, db: DB, actor: Actor = Depends(require_permission("users.manage"))):
     user = svc.set_user_active(db, actor, user_id, True)
     db.commit()
-    return svc.user_out(db, user)
+    return svc.user_out(db, user, actor)
 
 
 @router.post("/users/{user_id}/deactivate", response_model=s.UserOut, tags=["users"])
 def deactivate_user(user_id: uuid.UUID, db: DB, actor: Actor = Depends(require_permission("users.manage"))):
     user = svc.set_user_active(db, actor, user_id, False)
     db.commit()
-    return svc.user_out(db, user)
+    return svc.user_out(db, user, actor)
 
 
 @router.post("/users/{user_id}/set-password", status_code=204, tags=["users"])

@@ -222,3 +222,23 @@ the timing, tick the other days, save. No templates or patterns have to be set u
   Day and Month. "From patterns" is gone from the schedule (the endpoint stays). "Copy week" is "Copy last week".
   "New shift" is "Open shift" and asks for times and a department instead of a template.
 - Tests: `tests/test_roster.py` (5), `src/test/roster.test.tsx` (4), e2e smoke checks the roster opens.
+
+### Users go straight into Workforce; wages and efficiency (2026-12-20)
+- **New user → employee.** Settings → Users → New user has *Works in the factory (add to Workforce)*, ticked by
+  default, with a required daily wage and an optional employee code. One save creates the user, the linked
+  employee (primary department, next `EMP-` code) and gives the Employee role. Editing a user can add them later or
+  change the wage. Needs `workforce.employees.manage` + `workforce.payroll`; otherwise refused with nothing saved.
+- **Daily wage.** `employees.daily_wage` (migration `yh02`). Hourly rate = daily wage ÷ 8, also written to
+  `base_hourly_rate` so overtime records and payroll export agree. The employee form asks for the daily wage.
+- **Jobs per hour on DC lines.** `jw_inward_dc_lines.target_jobs_per_hour` (migration `yh02`), set on the DC
+  detail ("Target / hour") or on Inward DC. New permission `jobwork.targets`, held only by the Super Administrator.
+- **Workforce → Wages & efficiency** (`workforce.payroll`): `GET /workforce/wages` and
+  `/workforce/wages/{employee_id}`. Pay from attendance: regular hours × hourly rate, overtime hours (from the
+  overtime policy: default after 9 h a day / 48 h a week, weekly off and holidays) × the policy multiplier (default
+  2×), plus night allowance. Efficiency = (Σ jobs ÷ target) ÷ hours worked, only on days where every logged line has
+  a target; other days are shown with the reason. Day-by-day view per worker.
+- Tests: `tests/test_wages.py` (2), `src/test/wages.test.tsx` (2). Full backend suite 143 passed; frontend 27 passed;
+  `tsc` and `vite build` clean. Checked in the browser against the demo data (create user → in Workforce; set a DC
+  target; wages page and day view).
+- Not done: existing employees have no daily wage until someone sets it (the page warns and uses their hourly rate if
+  they have one). The wages page is an estimate from attendance; payroll export still pays approved overtime records only.

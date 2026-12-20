@@ -85,14 +85,21 @@ function UserDialog({ user, onClose }: { user?: User; onClose: () => void }) {
   const [f, setF] = useState({ email: user?.email ?? "", full_name: user?.full_name ?? "", password: "", phone: user?.phone ?? "", job_title: user?.job_title ?? "",
     role_ids: user?.roles.map((r) => r.id) ?? [], department_ids: user?.departments.map((d) => d.id) ?? [], primary_department_id: user?.primary_department_id ?? "",
     warehouse_ids: user?.warehouse_ids ?? [] });
+  const { can } = useAuth();
+  const canWorkforce = can("workforce.employees.manage") && can("workforce.payroll");
+  const emp = user?.employee ?? null;
+  const [wf, setWf] = useState({ on: !user, daily_wage: emp?.daily_wage ? String(Number(emp.daily_wage)) : "", employee_code: "" });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const toggle = (k: "role_ids" | "department_ids" | "warehouse_ids", id: string) => setF((x) => ({ ...x, [k]: x[k].includes(id) ? x[k].filter((y) => y !== id) : [...x[k], id] }));
   const save = useAction(() => {
     setErrors({});
     const body = { full_name: f.full_name.trim(), phone: f.phone.trim() || null, job_title: f.job_title.trim() || null, role_ids: f.role_ids, department_ids: f.department_ids,
       primary_department_id: f.department_ids.includes(f.primary_department_id) ? f.primary_department_id : f.department_ids[0] ?? null, warehouse_ids: f.warehouse_ids };
-    return user ? api.patch<User>(`/users/${user.id}`, body) : api.post<User>("/users", { ...body, email: f.email.trim(), password: f.password });
-  }, { success: user ? "User updated" : "User created", invalidate: [["users"]], onSuccess: onClose,
+    const wantsWorkforce = canWorkforce && (emp ? wf.daily_wage !== (emp.daily_wage ? String(Number(emp.daily_wage)) : "") && wf.daily_wage !== "" : wf.on);
+    const workforce = wantsWorkforce ? { daily_wage: wf.daily_wage, employee_code: wf.employee_code.trim() || null } : undefined;
+    return user ? api.patch<User>(`/users/${user.id}`, { ...body, workforce }) : api.post<User>("/users", { ...body, email: f.email.trim(), password: f.password, workforce });
+  }, { success: (u: User) => user ? "User updated" : u.employee ? `User created and added to Workforce as ${u.employee.employee_code}` : "User created",
+    invalidate: [["users"], ["employees"], ["wf-roster"], ["wf-wages"]], onSuccess: onClose,
     onError: (e) => {
       if (e instanceof ApiError) {
         const fieldErrs = e.fieldErrors();
@@ -107,7 +114,7 @@ function UserDialog({ user, onClose }: { user?: User; onClose: () => void }) {
     } });
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} size="lg" title={user ? `Edit ${user.full_name}` : "New user"}
-      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={save.isPending} disabled={!f.full_name.trim() || (!user && (!f.email.trim() || !f.password))} onClick={() => save.mutate(undefined)}>Save</Button></>}>
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={save.isPending} disabled={!f.full_name.trim() || (!user && (!f.email.trim() || !f.password)) || (canWorkforce && !emp && wf.on && (!wf.daily_wage || !f.department_ids.length))} onClick={() => save.mutate(undefined)}>Save</Button></>}>
       <div className="grid gap-4 sm:grid-cols-2">
         {errors.form && <p className="rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad sm:col-span-2" role="alert">{errors.form}</p>}
         <Field label="Full name" htmlFor="u-n" required error={errors.full_name}><Input id="u-n" aria-invalid={!!errors.full_name} value={f.full_name} onChange={(e) => setF({ ...f, full_name: e.target.value })} /></Field>
@@ -115,6 +122,7 @@ function UserDialog({ user, onClose }: { user?: User; onClose: () => void }) {
         {!user && <Field label="Initial password" htmlFor="u-p" required error={errors.password} hint="At least 10 characters with letters and numbers or symbols"><Input id="u-p" type="password" autoComplete="new-password" aria-invalid={!!errors.password} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></Field>}
         <Field label="Job title" htmlFor="u-j" error={errors.job_title}><Input id="u-j" aria-invalid={!!errors.job_title} value={f.job_title} onChange={(e) => setF({ ...f, job_title: e.target.value })} /></Field>
         <Field label="Phone" htmlFor="u-ph" error={errors.phone}><Input id="u-ph" aria-invalid={!!errors.phone} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
+        {canWorkforce && <WorkforceSection emp={emp} wf={wf} setWf={setWf} errors={errors} noDept={!f.department_ids.length} />}
         <div className="sm:col-span-2">
           <div className="mb-1.5 text-[13px] font-medium text-fg-2">Roles</div>
           <div className="grid gap-1.5 sm:grid-cols-2">{roles.data?.map((r) => <Checkbox key={r.id} label={r.name} checked={f.role_ids.includes(r.id)} onChange={() => toggle("role_ids", r.id)} />)}</div>
@@ -132,6 +140,36 @@ function UserDialog({ user, onClose }: { user?: User; onClose: () => void }) {
         </div>
       </div>
     </Dialog>
+  );
+}
+
+/** "Works in the factory": the login is also a Workforce employee, paid by the day. */
+function WorkforceSection({ emp, wf, setWf, errors, noDept }: {
+  emp: User["employee"]; wf: { on: boolean; daily_wage: string; employee_code: string };
+  setWf: (x: { on: boolean; daily_wage: string; employee_code: string }) => void; errors: Record<string, string>; noDept: boolean;
+}) {
+  const hourly = Number(wf.daily_wage) > 0 ? (Number(wf.daily_wage) / 8).toLocaleString("en-IN", { maximumFractionDigits: 2 }) : null;
+  const wage = (
+    <Field label="Daily wage (₹)" htmlFor="u-dw" required error={errors.daily_wage} hint={hourly ? `₹${hourly} an hour (daily wage ÷ 8). Overtime is paid at 2×.` : "For 8 hours. Overtime is paid at 2×."}>
+      <Input id="u-dw" type="number" min={0} step="1" inputMode="decimal" aria-invalid={!!errors.daily_wage} value={wf.daily_wage} onChange={(e) => setWf({ ...wf, daily_wage: e.target.value })} />
+    </Field>
+  );
+  return (
+    <div className="rounded-lg border border-line p-3 sm:col-span-2">
+      {emp ? <>
+        <p className="mb-2 text-sm">In Workforce as <b className="num">{emp.employee_code}</b>.</p>
+        <div className="grid gap-3 sm:grid-cols-2">{wage}</div>
+      </> : <>
+        <Checkbox label="Works in the factory (add to Workforce)" checked={wf.on} onChange={(e) => setWf({ ...wf, on: e.target.checked })} />
+        {wf.on && <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          {wage}
+          <Field label="Employee code" htmlFor="u-ec" error={errors.employee_code} hint="Leave empty for the next free code"><Input id="u-ec" placeholder="Automatic" value={wf.employee_code} onChange={(e) => setWf({ ...wf, employee_code: e.target.value })} /></Field>
+          <p className={cn("text-xs sm:col-span-2", errors.department_id || noDept ? "text-bad" : "text-muted")}>
+            {errors.department_id ?? (noDept ? "Tick the department they work in below." : "They join the primary department below and also get the Employee role, so they see their own shifts and log their jobs.")}
+          </p>
+        </div>}
+      </>}
+    </div>
   );
 }
 
@@ -156,6 +194,7 @@ export function UsersPage() {
             { key: "n", header: "User", cell: (u) => <div><div className="font-medium">{u.full_name} {u.id === me?.id && <Badge>You</Badge>}</div><div className="text-xs text-muted">{u.email}</div></div> },
             { key: "r", header: "Roles", cell: (u) => <div className="flex flex-wrap gap-1">{u.roles.map((r) => <Badge key={r.id} tone="neutral">{r.name}</Badge>)}</div> },
             { key: "d", header: "Departments", hideBelow: "md", cell: (u) => <span className="text-xs">{u.departments.map((d) => d.name).join(", ") || "—"}</span> },
+            { key: "e", header: "Workforce", hideBelow: "md", cell: (u) => u.employee ? <Badge tone="neutral">{u.employee.employee_code}</Badge> : <span className="text-xs text-muted">—</span> },
             { key: "w", header: "Warehouses", hideBelow: "lg", cell: (u) => <span className="text-xs">{u.warehouse_ids.length ? `${u.warehouse_ids.length} assigned` : "All"}</span> },
             { key: "l", header: "Last login", hideBelow: "lg", cell: (u) => <span className="text-xs text-muted">{relative(u.last_login_at)}</span> },
             { key: "s", header: "Status", cell: (u) => <StatusBadge status={u.is_active ? "active" : "cancelled"} /> },

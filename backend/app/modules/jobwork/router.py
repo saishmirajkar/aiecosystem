@@ -128,6 +128,13 @@ def correct_dc_line(line_id: uuid.UUID, data: s.DcLineUpdate, db: DB, actor: Act
     return jsonable(svc.dc_detail(db, dc.id))
 
 
+@router.put("/dc-lines/{line_id}/target")
+def set_line_target(line_id: uuid.UUID, data: s.DcLineTargetIn, db: DB, actor: Actor = Depends(require_permission("jobwork.targets"))) -> dict:
+    dc = svc.set_line_target(db, actor, line_id, data)
+    db.commit()
+    return jsonable(svc.dc_detail(db, dc.id))
+
+
 @router.get("/open-lines")
 def open_lines(db: DB, actor: Actor = Depends(ANY), customer_id: uuid.UUID | None = None, for_dispatch: bool = False) -> list:
     return jsonable(svc.open_lines(db, customer_id, for_dispatch=for_dispatch))

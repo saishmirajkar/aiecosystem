@@ -73,7 +73,7 @@ function EmployeeDialog({ employee, onClose }: { employee?: Employee; onClose: (
     department_id: e?.department_id ?? "", designation_id: e?.designation_id ?? "", manager_id: e?.manager_id ?? "", status: e?.status ?? "active",
     employment_type: e?.employment_type ?? "permanent", date_of_joining: e?.date_of_joining ?? "", work_location_id: e?.work_location_id ?? "",
     shift_pattern_id: e?.shift_pattern_id ?? "", pattern_anchor_date: e?.pattern_anchor_date ?? "", overtime_eligible: e?.overtime_eligible ?? true,
-    weekly_hour_limit: e?.weekly_hour_limit ?? "", base_hourly_rate: e?.base_hourly_rate ?? "", emergency_contact_name: e?.emergency_contact_name ?? "",
+    weekly_hour_limit: e?.weekly_hour_limit ?? "", daily_wage: e?.daily_wage ? String(Number(e.daily_wage)) : "", emergency_contact_name: e?.emergency_contact_name ?? "",
     emergency_contact_phone: e?.emergency_contact_phone ?? "", address: e?.address ?? "", notes: e?.notes ?? "",
   });
   const [teamIds, setTeamIds] = useState<string[]>(e?.teams.map((t) => t.id) ?? []);
@@ -85,7 +85,7 @@ function EmployeeDialog({ employee, onClose }: { employee?: Employee; onClose: (
     for (const [k, val] of Object.entries(f)) body[k] = typeof val === "string" ? (val === "" ? null : val) : val;
     body.team_ids = teamIds;
     body.skills = skillIds.map((id) => ({ skill_id: id, level: e?.skills.find((k) => k.skill_id === id)?.level ?? 1, valid_until: e?.skills.find((k) => k.skill_id === id)?.valid_until ?? null }));
-    if (!can("workforce.payroll")) delete body.base_hourly_rate;
+    if (!can("workforce.payroll") || body.daily_wage === null) delete body.daily_wage;
     if (e) { delete body.employee_code; return api.patch<Employee>(`/employees/${e.id}`, body); }
     return api.post<Employee>("/employees", body);
   }, { success: (x) => `${x.full_name} saved`, invalidate: [["employees"], ["employee"]], onSuccess: (x) => { onClose(); if (!e) navigate(`/workforce/employees/${x.id}`); } });
@@ -109,7 +109,7 @@ function EmployeeDialog({ employee, onClose }: { employee?: Employee; onClose: (
         <Field label="Rotation pattern" htmlFor="e-pat"><Select id="e-pat" value={v("shift_pattern_id")} onChange={set("shift_pattern_id")}><option value="">None</option>{patterns.data?.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select></Field>
         <Field label="Pattern starts on" htmlFor="e-pa" hint="Day 1 of the cycle"><Input id="e-pa" type="date" value={v("pattern_anchor_date")} onChange={set("pattern_anchor_date")} /></Field>
         <Field label="Weekly hour limit" htmlFor="e-wl" hint="Blank = department policy"><Input id="e-wl" inputMode="decimal" value={v("weekly_hour_limit")} onChange={set("weekly_hour_limit")} /></Field>
-        {can("workforce.payroll") && <Field label="Base hourly rate" htmlFor="e-rate" hint="Visible to HR only"><Input id="e-rate" inputMode="decimal" value={v("base_hourly_rate")} onChange={set("base_hourly_rate")} /></Field>}
+        {can("workforce.payroll") && <Field label="Daily wage (₹)" htmlFor="e-rate" hint={Number(v("daily_wage")) > 0 ? `₹${(Number(v("daily_wage")) / 8).toLocaleString("en-IN", { maximumFractionDigits: 2 })} an hour (÷ 8). Visible to HR only.` : e?.base_hourly_rate ? `Now paid ₹${Number(e.base_hourly_rate)} an hour. Visible to HR only.` : "For 8 hours. Visible to HR only."}><Input id="e-rate" type="number" min={0} inputMode="decimal" value={v("daily_wage")} onChange={set("daily_wage")} /></Field>}
         <Field label="Emergency contact" htmlFor="e-ecn"><Input id="e-ecn" value={v("emergency_contact_name")} onChange={set("emergency_contact_name")} /></Field>
         <Field label="Emergency phone" htmlFor="e-ecp"><Input id="e-ecp" value={v("emergency_contact_phone")} onChange={set("emergency_contact_phone")} /></Field>
         <div className="flex items-end pb-2"><Checkbox label="Eligible for overtime" checked={!!f.overtime_eligible} onChange={(ev) => setF({ ...f, overtime_eligible: ev.target.checked })} /></div>
@@ -151,7 +151,8 @@ export function EmployeeDetailPage() {
         { label: "Rotation", value: x.shift_pattern_name ? `${x.shift_pattern_name} from ${x.pattern_anchor_date}` : "—" }, { label: "Joined", value: x.date_of_joining ?? "—" },
         { label: "Location", value: x.work_location_name ?? "—" }, { label: "Sign-in", value: x.has_login ? (x.login_email ?? `Employee code ${x.employee_code}`) : "No portal access" },
         { label: "Phone", value: x.phone ?? "—" }, { label: "Emergency contact", value: x.emergency_contact_name ? `${x.emergency_contact_name} · ${x.emergency_contact_phone ?? ""}` : "—" },
-        ...(x.base_hourly_rate !== undefined ? [{ label: "Base hourly rate", value: x.base_hourly_rate ? money(x.base_hourly_rate) : "Not set" }] : []),
+        ...(x.daily_wage !== undefined ? [{ label: "Daily wage", value: x.daily_wage ? money(x.daily_wage) : "Not set" }] : []),
+        ...(x.base_hourly_rate !== undefined ? [{ label: "Hourly rate", value: x.base_hourly_rate ? money(x.base_hourly_rate) : "Not set" }] : []),
         { label: "Skills", value: x.skills.map((k) => k.name).join(", ") || "—" },
       ]} /></Card>
       <div className="grid gap-4 lg:grid-cols-2">

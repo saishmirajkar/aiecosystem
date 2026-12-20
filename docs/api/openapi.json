@@ -8959,6 +8959,171 @@
         }
       }
     },
+    "/api/v1/workforce/wages": {
+      "get": {
+        "tags": [
+          "workforce"
+        ],
+        "summary": "Wages Report",
+        "operationId": "wages_report_api_v1_workforce_wages_get",
+        "parameters": [
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          },
+          {
+            "name": "department_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Department Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Wages Report Api V1 Workforce Wages Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workforce/wages/{employee_id}": {
+      "get": {
+        "tags": [
+          "workforce"
+        ],
+        "summary": "Wages Detail",
+        "operationId": "wages_detail_api_v1_workforce_wages__employee_id__get",
+        "parameters": [
+          {
+            "name": "employee_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Employee Id"
+            }
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Wages Detail Api V1 Workforce Wages  Employee Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workforce/roster": {
       "get": {
         "tags": [
@@ -13244,6 +13409,61 @@
         }
       }
     },
+    "/api/v1/jobwork/dc-lines/{line_id}/target": {
+      "put": {
+        "tags": [
+          "jobwork"
+        ],
+        "summary": "Set Line Target",
+        "operationId": "set_line_target_api_v1_jobwork_dc_lines__line_id__target_put",
+        "parameters": [
+          {
+            "name": "line_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Line Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DcLineTargetIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Set Line Target Api V1 Jobwork Dc Lines  Line Id  Target Put"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/jobwork/open-lines": {
       "get": {
         "tags": [
@@ -17347,6 +17567,22 @@
               }
             ],
             "title": "Raw Material"
+          },
+          "target_jobs_per_hour": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100000.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Jobs Per Hour"
           }
         },
         "additionalProperties": false,
@@ -17356,6 +17592,30 @@
           "qty_received"
         ],
         "title": "DcLineIn"
+      },
+      "DcLineTargetIn": {
+        "properties": {
+          "target_jobs_per_hour": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100000.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Jobs Per Hour"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "DcLineTargetIn",
+        "description": "How many jobs one worker should finish in an hour on this line. Empty clears it."
       },
       "DcLineUpdate": {
         "properties": {
@@ -17863,6 +18123,22 @@
             ],
             "title": "Base Hourly Rate"
           },
+          "daily_wage": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Wage"
+          },
           "overtime_policy_id": {
             "anyOf": [
               {
@@ -18211,6 +18487,22 @@
               }
             ],
             "title": "Base Hourly Rate"
+          },
+          "daily_wage": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Wage"
           },
           "overtime_policy_id": {
             "anyOf": [
@@ -20136,6 +20428,16 @@
             "type": "array",
             "title": "Warehouse Ids",
             "default": []
+          },
+          "employee": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserEmployeeOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "permissions": {
             "items": {
@@ -26510,6 +26812,16 @@
             },
             "type": "array",
             "title": "Warehouse Ids"
+          },
+          "workforce": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserWorkforceIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -26520,6 +26832,42 @@
           "password"
         ],
         "title": "UserCreate"
+      },
+      "UserEmployeeOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "employee_code": {
+            "type": "string",
+            "title": "Employee Code"
+          },
+          "department_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Department Id"
+          },
+          "daily_wage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Wage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "employee_code",
+          "department_id"
+        ],
+        "title": "UserEmployeeOut"
       },
       "UserOut": {
         "properties": {
@@ -26614,6 +26962,16 @@
             "type": "array",
             "title": "Warehouse Ids",
             "default": []
+          },
+          "employee": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserEmployeeOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -26725,11 +27083,76 @@
               }
             ],
             "title": "Warehouse Ids"
+          },
+          "workforce": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserWorkforceIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
         "type": "object",
         "title": "UserUpdate"
+      },
+      "UserWorkforceIn": {
+        "properties": {
+          "daily_wage": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Daily Wage"
+          },
+          "department_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department Id"
+          },
+          "employee_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.\\-/]*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee Code"
+          },
+          "overtime_eligible": {
+            "type": "boolean",
+            "title": "Overtime Eligible",
+            "default": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "daily_wage"
+        ],
+        "title": "UserWorkforceIn",
+        "description": "Make a new (or existing) login a Workforce employee in the same step."
       },
       "ValidationError": {
         "properties": {

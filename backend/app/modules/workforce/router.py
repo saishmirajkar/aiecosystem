@@ -28,6 +28,7 @@ from app.modules.workforce import roster as ro
 from app.modules.workforce import reports as rp
 from app.modules.workforce import schemas as s
 from app.modules.workforce import shifts as sh
+from app.modules.workforce import wages as wg
 from app.modules.workforce.core import company_tz, get_employee, get_scope, require_me
 from app.modules.workforce.eligibility import evaluate, window_for_shift
 from app.modules.workforce.notify import channel_statuses
@@ -394,6 +395,21 @@ def generate(data: s.GenerateIn, db: DB, actor: Actor = Depends(require_permissi
 @router.post("/shifts/copy-week")
 def copy_week(data: s.CopyWeekIn, db: DB, actor: Actor = Depends(require_permission("workforce.schedule"))) -> dict:
     return ok(db, sh.copy_week(db, actor, get_scope(db, actor), data))
+
+
+# ------------------------------------------------------------------ wages & efficiency
+@router.get("/workforce/wages")
+def wages_report(db: DB, actor: Actor = Depends(require_permission("workforce.payroll")), date_from: date | None = None,
+                 date_to: date | None = None, department_id: uuid.UUID | None = None) -> dict:
+    d1 = date_to or _today(db)
+    return jsonable(wg.wages(db, get_scope(db, actor), date_from or d1.replace(day=1), d1, department_id))
+
+
+@router.get("/workforce/wages/{employee_id}")
+def wages_detail(employee_id: uuid.UUID, db: DB, actor: Actor = Depends(require_permission("workforce.payroll")),
+                 date_from: date | None = None, date_to: date | None = None) -> dict:
+    d1 = date_to or _today(db)
+    return jsonable(wg.wage_detail(db, get_scope(db, actor), employee_id, date_from or d1.replace(day=1), d1))
 
 
 # ------------------------------------------------------------------ roster

@@ -3,11 +3,13 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from decimal import Decimal
 from typing import Any
 
 from pydantic import EmailStr, Field, field_validator
 
 from app.core.common import InputSchema, Schema
+from app.modules.workforce.schemas import UserWorkforceIn
 
 
 class CompanyIn(InputSchema):
@@ -126,6 +128,14 @@ class UserOut(Schema):
     departments: list[DepartmentBrief] = []
     primary_department_id: uuid.UUID | None = None
     warehouse_ids: list[uuid.UUID] = []
+    employee: "UserEmployeeOut | None" = None
+
+
+class UserEmployeeOut(Schema):
+    id: uuid.UUID
+    employee_code: str
+    department_id: uuid.UUID
+    daily_wage: Decimal | None = None  # only for viewers with workforce.payroll
 
 
 class MeOut(UserOut):
@@ -177,6 +187,7 @@ class UserCreate(InputSchema):
     department_ids: list[uuid.UUID] = Field(default_factory=list)
     primary_department_id: uuid.UUID | None = None
     warehouse_ids: list[uuid.UUID] = Field(default_factory=list)
+    workforce: UserWorkforceIn | None = None  # "Works in the factory": also create the Workforce employee
 
 
 class UserUpdate(InputSchema):
@@ -187,6 +198,7 @@ class UserUpdate(InputSchema):
     department_ids: list[uuid.UUID] | None = None
     primary_department_id: uuid.UUID | None = None
     warehouse_ids: list[uuid.UUID] | None = None
+    workforce: UserWorkforceIn | None = None  # add to Workforce, or change the daily wage if already there
 
 
 class SetPasswordIn(InputSchema):

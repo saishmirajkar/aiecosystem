@@ -25,6 +25,7 @@ import { WarehouseDetailPage, WarehousesPage } from "@/features/warehouses/Wareh
 import { AttendancePage, OvertimeRecordsPage } from "@/features/workforce/AttendancePages";
 import { EmployeeShell, MarketplacePage, MeHomePage, MeOpportunityPage, MeRecordPage, MyLeavePage, MyShiftsPage } from "@/features/workforce/EmployeePages";
 import { EmployeeDetailPage, EmployeesPage, PayrollPage, WorkforceReportsPage, WorkforceSetupPage } from "@/features/workforce/HrPages";
+import { WagesPage } from "@/features/workforce/Wages";
 import { LeaveApprovalsPage, OpportunityDetailPage, OvertimeBoardPage, SchedulePage, WorkforceDashboardPage } from "@/features/workforce/ManagerPages";
 import { useAuth } from "@/hooks/auth";
 import { AppShell } from "@/layouts/AppShell";
@@ -108,6 +109,7 @@ export function App() {
         <Route path="workforce/employees/:id" element={<Guard perm="workforce.view"><EmployeeDetailPage /></Guard>} />
         <Route path="workforce/payroll" element={<Guard perm="workforce.payroll"><PayrollPage /></Guard>} />
         <Route path="workforce/reports" element={<Guard perm="workforce.view"><WorkforceReportsPage /></Guard>} />
+        <Route path="workforce/wages" element={<Guard perm="workforce.payroll"><WagesPage /></Guard>} />
         <Route path="workforce/setup" element={<Guard perm="workforce.view"><WorkforceSetupPage /></Guard>} />
         <Route path="ai" element={<Guard perm="ai.access"><CommandCenterPage /></Guard>} />
         <Route path="ai/:conversationId" element={<Guard perm="ai.access"><CommandCenterPage /></Guard>} />
