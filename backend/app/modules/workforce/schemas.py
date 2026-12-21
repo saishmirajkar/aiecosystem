@@ -85,7 +85,8 @@ class EmployeeBase(InputSchema):
     overtime_eligible: bool = True
     weekly_hour_limit: Decimal | None = Field(None, gt=0, le=168, max_digits=6, decimal_places=2)
     base_hourly_rate: Decimal | None = Field(None, ge=0, max_digits=18, decimal_places=4)
-    daily_wage: Decimal | None = Field(None, ge=0, le=1_000_000, max_digits=18, decimal_places=2)  # sets the hourly rate (÷ 8)
+    daily_wage: Decimal | None = Field(None, ge=0, le=1_000_000, max_digits=18, decimal_places=2)  # 8-hour shift pay; hourly = ÷ 8
+    shift_pay_12h: Decimal | None = Field(None, ge=0, le=1_000_000, max_digits=18, decimal_places=2)  # 12-hour shift pay
     overtime_policy_id: uuid.UUID | None = None
     emergency_contact_name: str | None = Field(None, max_length=150)
     emergency_contact_phone: str | None = Field(None, max_length=50)
@@ -117,7 +118,8 @@ class EmployeeUpdate(InputSchema):
     overtime_eligible: bool | None = None
     weekly_hour_limit: Decimal | None = Field(None, gt=0, le=168, max_digits=6, decimal_places=2)
     base_hourly_rate: Decimal | None = Field(None, ge=0, max_digits=18, decimal_places=4)
-    daily_wage: Decimal | None = Field(None, ge=0, le=1_000_000, max_digits=18, decimal_places=2)  # sets the hourly rate (÷ 8)
+    daily_wage: Decimal | None = Field(None, ge=0, le=1_000_000, max_digits=18, decimal_places=2)  # 8-hour shift pay; hourly = ÷ 8
+    shift_pay_12h: Decimal | None = Field(None, ge=0, le=1_000_000, max_digits=18, decimal_places=2)  # 12-hour shift pay
     overtime_policy_id: uuid.UUID | None = None
     emergency_contact_name: str | None = Field(None, max_length=150)
     emergency_contact_phone: str | None = Field(None, max_length=50)
@@ -129,7 +131,8 @@ class EmployeeUpdate(InputSchema):
 
 class UserWorkforceIn(InputSchema):
     """Make a new (or existing) login a Workforce employee in the same step."""
-    daily_wage: Decimal = Field(ge=0, le=1_000_000, max_digits=18, decimal_places=2)
+    daily_wage: Decimal | None = Field(None, ge=0, le=1_000_000, max_digits=18, decimal_places=2)  # 8-hour shift pay
+    shift_pay_12h: Decimal | None = Field(None, ge=0, le=1_000_000, max_digits=18, decimal_places=2)  # 12-hour shift pay
     department_id: uuid.UUID | None = None  # default: the user's primary department
     employee_code: str | None = Field(None, min_length=1, max_length=30, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.\-/]*$")  # default: next EMP-###
     overtime_eligible: bool = True

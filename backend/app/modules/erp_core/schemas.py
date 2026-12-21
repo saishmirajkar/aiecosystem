@@ -136,6 +136,7 @@ class UserEmployeeOut(Schema):
     employee_code: str
     department_id: uuid.UUID
     daily_wage: Decimal | None = None  # only for viewers with workforce.payroll
+    shift_pay_12h: Decimal | None = None
 
 
 class MeOut(UserOut):

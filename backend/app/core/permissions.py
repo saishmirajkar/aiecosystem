@@ -71,6 +71,7 @@ PERMISSIONS: list[PermissionDef] = [
     P("workforce.employees.manage", "Manage employee records", "workforce"),
     P("workforce.config", "Configure shifts, teams, skills, leave and overtime policies", "workforce"),
     P("workforce.payroll", "View pay rates and create payroll exports", "workforce"),
+    P("workforce.wage_rates", "Set each worker's 8-hour and 12-hour shift pay", "workforce"),
     P("workforce.all_departments", "Access workforce data across all departments", "workforce"),
     # Job work (customer material in on a DC, finished jobs out against the same DC)
     P("jobwork.view", "View DCs, work done and dispatches", "jobwork"),
@@ -94,7 +95,7 @@ DEFAULT_ROLES: dict[str, dict[str, object]] = {
     "company_admin": {
         "name": "Company Administrator",
         "description": "Administers company, users, roles and settings; full operational access.",
-        "permissions": sorted(ALL_CODES - {"inventory.negative_stock", "jobwork.targets"}),
+        "permissions": sorted(ALL_CODES - {"inventory.negative_stock", "jobwork.targets", "workforce.wage_rates"}),
     },
     "operations_manager": {
         "name": "Operations Manager",
@@ -160,7 +161,7 @@ DEFAULT_ROLES: dict[str, dict[str, object]] = {
     "hr_admin": {
         "name": "HR Administrator",
         "description": "Manages employees, workforce policies, overtime records and payroll exports across departments.",
-        "permissions": [p.code for p in PERMISSIONS if p.module == "workforce"] + [
+        "permissions": [p.code for p in PERMISSIONS if p.module == "workforce" and p.code != "workforce.wage_rates"] + [
             "users.view", "departments.view", "departments.manage", "ai.access", "approvals.view", "audit.view"],
     },
     "read_only": {

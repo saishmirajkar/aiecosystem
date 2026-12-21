@@ -58,7 +58,8 @@ def user_out(db: Session, user: User, viewer: Actor | None = None) -> dict[str, 
         "primary_department_id": primary,
         "warehouse_ids": list(wh),
         "employee": {"id": emp.id, "employee_code": emp.employee_code, "department_id": emp.department_id,
-                     "daily_wage": emp.daily_wage if viewer is not None and viewer.has("workforce.payroll") else None} if emp else None,
+                     "daily_wage": emp.daily_wage if viewer is not None and viewer.has("workforce.payroll") else None,
+                     "shift_pay_12h": emp.shift_pay_12h if viewer is not None and viewer.has("workforce.payroll") else None} if emp else None,
     }
 
 
@@ -371,7 +372,9 @@ def update_user(db: Session, actor: Actor, user_id: uuid.UUID, data: s.UserUpdat
         if emp is None:
             people.create_for_user(db, actor, user, data.workforce)
         else:
-            people.update_employee(db, actor, emp.id, EmployeeUpdate(daily_wage=data.workforce.daily_wage))
+            wage = data.workforce.model_dump(include={"daily_wage", "shift_pay_12h"}, exclude_unset=True)
+            if wage:
+                people.update_employee(db, actor, emp.id, EmployeeUpdate(**wage))
     return user
 
 

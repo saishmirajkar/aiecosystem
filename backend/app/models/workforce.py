@@ -228,6 +228,7 @@ class Employee(UUIDPk, Timestamps, Authored, Base):
         CheckConstraint("weekly_hour_limit IS NULL OR weekly_hour_limit > 0", name="weekly_limit_positive"),
         CheckConstraint("base_hourly_rate IS NULL OR base_hourly_rate >= 0", name="rate_non_negative"),
         CheckConstraint("daily_wage IS NULL OR daily_wage >= 0", name="daily_wage_non_negative"),
+        CheckConstraint("shift_pay_12h IS NULL OR shift_pay_12h >= 0", name="shift_pay_12h_non_negative"),
         CheckConstraint("manager_id IS NULL OR manager_id <> id", name="not_own_manager"),
     )
 
@@ -251,7 +252,8 @@ class Employee(UUIDPk, Timestamps, Authored, Base):
     overtime_eligible: Mapped[bool] = mapped_column(Boolean, default=True)
     weekly_hour_limit: Mapped[Decimal | None] = mapped_column(Hours)
     base_hourly_rate: Mapped[Decimal | None] = mapped_column(Money)
-    daily_wage: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))  # hourly rate = daily wage ÷ 8
+    daily_wage: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))  # pay for an 8-hour shift
+    shift_pay_12h: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))  # pay for a 12-hour shift (empty: 8-hour rate per hour)
     overtime_policy_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("overtime_policies.id", use_alter=True))
     emergency_contact_name: Mapped[str | None] = mapped_column(String(150))
     emergency_contact_phone: Mapped[str | None] = mapped_column(String(50))

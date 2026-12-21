@@ -18190,6 +18190,22 @@
             ],
             "title": "Daily Wage"
           },
+          "shift_pay_12h": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shift Pay 12H"
+          },
           "overtime_policy_id": {
             "anyOf": [
               {
@@ -18554,6 +18570,22 @@
               }
             ],
             "title": "Daily Wage"
+          },
+          "shift_pay_12h": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shift Pay 12H"
           },
           "overtime_policy_id": {
             "anyOf": [
@@ -26966,6 +26998,17 @@
               }
             ],
             "title": "Daily Wage"
+          },
+          "shift_pay_12h": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shift Pay 12H"
           }
         },
         "type": "object",
@@ -27217,9 +27260,28 @@
               },
               {
                 "type": "string"
+              },
+              {
+                "type": "null"
               }
             ],
             "title": "Daily Wage"
+          },
+          "shift_pay_12h": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shift Pay 12H"
           },
           "department_id": {
             "anyOf": [
@@ -27255,9 +27317,6 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "daily_wage"
-        ],
         "title": "UserWorkforceIn",
         "description": "Make a new (or existing) login a Workforce employee in the same step."
       },

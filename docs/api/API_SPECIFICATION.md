@@ -78,12 +78,13 @@ Rules and screens: [`docs/yantirka/YANTIRKA_JOB_WORK.md`](../yantirka/YANTIRKA_J
 | GET/POST | `/users` | `users.view` / `users.manage` |
 | GET/PATCH | `/users/{id}` | `users.view` / `users.manage` |
 
-`POST /users` and `PATCH /users/{id}` accept `workforce: {daily_wage, department_id?, employee_code?, overtime_eligible?}`.
+`POST /users` and `PATCH /users/{id}` accept `workforce: {daily_wage?, shift_pay_12h?, department_id?, employee_code?, overtime_eligible?}`
+(`daily_wage` = 8-hour shift pay; both pay fields need `workforce.wage_rates`).
 It creates the linked employee (or, for an existing one, changes the daily wage) and adds the Employee role, in the same
-transaction. Needs `workforce.employees.manage` and `workforce.payroll` as well (403 otherwise, nothing saved);
+transaction. Needs `workforce.employees.manage` as well (403 otherwise, nothing saved);
 `422 validation_failed` with `field: department_id` when the user has no department; `409` for a taken employee code.
-User responses carry `employee: {id, employee_code, department_id, daily_wage}` (`daily_wage` only for viewers with
-`workforce.payroll`).
+User responses carry `employee: {id, employee_code, department_id, daily_wage, shift_pay_12h}` (pay only for viewers with
+`workforce.payroll`). `PATCH /employees/{id}` takes the same two pay fields (needs `workforce.wage_rates` to change them).
 | POST | `/users/{id}/activate`, `/users/{id}/deactivate`, `/users/{id}/set-password` | `users.manage` |
 | GET/POST | `/roles` · GET/PATCH/DELETE `/roles/{id}` | `roles.view` / `roles.manage` |
 | GET | `/permissions` | `roles.view` |
@@ -158,8 +159,8 @@ Full design, rules and data model: [`docs/workforce/WORKFORCE_ARCHITECTURE.md`](
 | POST · PATCH | `/shifts` · `/shifts/{id}` · `/shifts/{id}/cancel` · `/shifts/{id}/assignments` · `/assignments/{id}/release` | `workforce.schedule` | soft rules need `override_rules` + reason |
 | POST | `/shifts/generate` · `/shifts/copy-week` | `workforce.schedule` | never double-books; returns what was skipped; copy-week without `department_id` copies every department in scope |
 | POST | `/workforce/notification-channels/test-email` | `workforce.config` | `{to?}` (default: your own address); sends one email through SMTP. `409 email_not_configured` / `409 email_failed` with a plain reason; audited |
-| GET | `/workforce/wages?date_from=&date_to=&department_id=` | `workforce.payroll` (people in scope) | default this month to today, at most 62 days; per active employee: daily wage, hourly rate, days, worked / regular / overtime minutes, regular / overtime / total pay, jobs done and spoiled, efficiency % and measured / unmeasured days; totals |
-| GET | `/workforce/wages/{employee_id}?date_from=&date_to=` | `workforce.payroll` | the same summary plus one row per day: in / out, minutes, pay, jobs per DC line with target and standard minutes, efficiency or `not_measured_reason` |
+| GET | `/workforce/wages?date_from=&date_to=&department_id=` | `workforce.payroll` (people in scope) | default this month to today, at most 62 days; per active employee: 8-hour and 12-hour shift pay, hourly rate, days, worked / in-shift / past-shift minutes, in-shift / past-shift / total pay, jobs done and spoiled, efficiency % and measured / unmeasured days; totals |
+| GET | `/workforce/wages/{employee_id}?date_from=&date_to=` | `workforce.payroll` | the same summary plus one row per day: in / out, minutes, pay, `shifts` (8 h / 12 h and the hourly rate used), jobs per DC line with target and standard minutes, efficiency or `not_measured_reason` |
 | GET | `/workforce/roster?week_start=&department_id=` | `workforce.view` (people in scope) | per person per day: shifts, leave, week off or holiday; week hours and limit; day totals and open positions; quick-pick timings |
 | POST | `/workforce/roster/check` | `workforce.schedule` | same body as `set`; returns each day's result and warnings, saves nothing |
 | POST | `/workforce/roster/set` | `workforce.schedule` | `{employee_id, dates[], start_time, end_time, break_minutes?, name?, confirm_warnings?, reason?}`; leave days skipped; 409 `rules_failed` with `details.results` until warnings are confirmed |

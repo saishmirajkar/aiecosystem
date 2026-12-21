@@ -112,20 +112,23 @@ erDiagram
 
 ### Users are employees in one step
 The **New user** form (Settings → Users) has a box, ticked by default: *Works in the factory (add to
-Workforce)*, with a required **Daily wage (₹)** and an optional employee code (empty = next free `EMP-` number).
+Workforce)*, with the **8-hour and 12-hour shift pay** (shown only to the super admin) and an optional employee code (empty = next free `EMP-` number).
 Saving creates the user, the employee record (linked to the user, in the user's primary department), and adds
-the Employee role, all in one transaction. It needs `users.manage` plus `workforce.employees.manage` and
-`workforce.payroll`; without them the box is hidden, and the API refuses the request without leaving a
-half-made user behind. Editing a user who is not yet an employee shows the same box; for one who is, it
+the Employee role, all in one transaction. It needs `users.manage` plus `workforce.employees.manage`; the pay
+fields need `workforce.wage_rates`. Without them the box (or the pay fields) is hidden, and the API refuses the request
+without leaving a half-made user behind. Editing a user who is not yet an employee shows the same box; for one who is, it
 changes the daily wage. Wage amounts are never written into the audit diff, only the fact that they changed.
 
 ### Wages & efficiency (Workforce → Wages & efficiency, `workforce.payroll`)
-* **Pay.** Hourly rate = daily wage ÷ 8 (stored in `base_hourly_rate` too, so overtime records and payroll
-  export use the same figure). Employees with no daily wage fall back to their hourly rate. Each attendance day is
-  split by the existing overtime calculation (`overtime.compute_week`): regular hours at the hourly rate,
-  overtime hours (default: after 9 h a day or 48 h a week, and all hours on a weekly off or holiday) at the policy
-  multiplier (default 2×), plus any night allowance. This is an estimate from attendance; payroll export still
-  pays only approved overtime records.
+* **Pay by shift length.** Each worker has an **8-hour shift pay** (`daily_wage`) and a **12-hour shift pay**
+  (`shift_pay_12h`), set only by the super admin (`workforce.wage_rates`; HR can see them with `workforce.payroll`).
+  Each attendance record uses its scheduled shift: 10 h or more of scheduled work (after the break) is a 12-hour shift.
+  Hourly rate = that pay ÷ the scheduled hours when the shift is within an hour of 8 or 12 (so a full shift pays the
+  exact amount: 14:00–22:00 with a 30-minute break = 7.5 h → ₹500 ÷ 7.5); otherwise pay ÷ 8 or ÷ 12. Pay = hours worked ×
+  that rate: leaving early is paid by the hour, hours past the shift at the same rate (no overtime premium). Without a
+  12-hour pay, 12-hour shifts use the 8-hour pay ÷ 8. Without any shift pay, the old hourly rate is used.
+  `base_hourly_rate` is kept at 8-hour pay ÷ 8 for the overtime-records and payroll-export screens, which still follow
+  the overtime policy (2× by default); the Wages page does not.
 * **Efficiency.** The super admin sets **jobs per hour** once per product (Customers & products), which new DC
   lines copy, and can change it on a single DC line (`jobwork.targets`). For a day,
   standard time = Σ jobs ÷ target, efficiency = standard time ÷ hours worked. A day counts only when the person
@@ -294,7 +297,8 @@ Conventions as in the ERP: JSON, decimals as strings, pagination `page`/`page_si
 | `workforce.overtime.approve` — approve overtime records | | ✓ | ✓ | ✓ |
 | `workforce.employees.manage` | | | ✓ | ✓ |
 | `workforce.config` — templates, patterns, teams, skills, leave types, policies, holidays | | | ✓ | ✓ |
-| `workforce.payroll` — daily wages, rates, wages & efficiency, payroll exports | | | ✓ | ✓ |
+| `workforce.payroll` — see shift pay and rates, wages & efficiency, payroll exports | | | ✓ | ✓ |
+| `workforce.wage_rates` — set 8-hour / 12-hour shift pay (super admin only by default) | | | | |
 | `workforce.all_departments` — scope beyond own departments | | | ✓ | ✓ |
 
 Scope is enforced in every service call: employees see only themselves; managers see employees in

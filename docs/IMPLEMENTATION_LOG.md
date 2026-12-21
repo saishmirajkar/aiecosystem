@@ -263,3 +263,13 @@ the timing, tick the other days, save. No templates or patterns have to be set u
   password gives a readable reason. Checked in the browser against a local mail server.
 - To go live: set `MAIL_BACKEND=smtp` and the `SMTP_*` / `MAIL_FROM` secrets where the backend runs, restart, send a test
   email, and make sure each employee has a real email address.
+
+### Shift pay: 8-hour and 12-hour rates per worker (2026-12-21)
+- `employees.shift_pay_12h` (migration `yh04`); `daily_wage` is now the 8-hour shift pay. New permission
+  `workforce.wage_rates`, held only by the Super Administrator (not Company Admin or HR Admin); HR still sees the pay.
+- Wages page: pay = hours worked × (shift pay ÷ scheduled hours), choosing the 8-hour or 12-hour pay from the scheduled
+  shift (10 h or more of work = 12-hour). Leaving early is paid by the hour; time past the shift at the same rate. No
+  2× on this page any more (the overtime-records / payroll-export screens are unchanged).
+- New user form, employee form and employee detail show both pays; others see "only the owner can change it".
+- Tests: `test_wages.py` covers ₹500 / ₹700 (full 12 h = ₹700, 8 h + 2 h = ₹625, 4.5 h = ₹281.25) and that HR cannot
+  set pay; three frontend tests in `wages.test.tsx`. Checked in the browser, then reset the demo worker's pay.

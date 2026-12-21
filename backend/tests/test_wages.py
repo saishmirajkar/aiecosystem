@@ -31,13 +31,14 @@ def new_user(wf: Factory, status: int = 201, **extra) -> dict:
 
 
 def test_a_new_user_is_a_workforce_employee_straight_away(wf: Factory):
-    u = new_user(wf, workforce={"daily_wage": "800"})
+    u = new_user(wf, workforce={"daily_wage": "800", "shift_pay_12h": "1100"})
     emp = u["employee"]
     assert emp["employee_code"].startswith("EMP-") and Decimal(emp["daily_wage"]) == Decimal("800")
     assert "employee" in {r["code"] for r in u["roles"]}, "they can see their own shifts and log jobs"
     detail = wf.get(f"/employees/{emp['id']}", wf.hr)
     assert detail["full_name"] == "Kiran Jadhav" and detail["department_id"] == wf.prod and detail["has_login"]
-    assert Decimal(detail["base_hourly_rate"]) == Decimal("100"), "hourly rate = daily wage ÷ 8"
+    assert Decimal(detail["base_hourly_rate"]) == Decimal("100"), "hourly rate = 8-hour pay ÷ 8"
+    assert Decimal(detail["shift_pay_12h"]) == Decimal("1100")
     me = wf.get("/workforce/me", login(wf.c, u["email"]))
     assert me["employee"]["id"] == emp["id"]
 
@@ -81,33 +82,52 @@ def test_wages_and_efficiency_from_attendance_and_jobs(wf: Factory):
     assert Decimal(dc["lines"][0]["target_jobs_per_hour"]) == Decimal("10")
     other = wf.post("/jobwork/dcs", {**body, "dc_number": "W-2"}, wf.mgr, extra=key())["lines"][0]["id"]  # no target
 
-    wf.c.patch(f"{API}/employees/{wf.emps['A']['id']}", headers=wf.hr, json={"daily_wage": "800"}).raise_for_status()
+    # Only the super admin sets shift pay (HR may see it, not change it).
+    pay = {"daily_wage": "500", "shift_pay_12h": "700"}
+    assert wf.c.patch(f"{API}/employees/{wf.emps['A']['id']}", headers=wf.hr, json=pay).status_code == 403
+    wf.c.patch(f"{API}/employees/{wf.emps['A']['id']}", headers=wf.admin, json=pay).raise_for_status()
+    assert wf.c.patch(f"{API}/employees/{wf.emps['A']['id']}", headers=wf.hr, json={"phone": "98"}).status_code == 200
     for who, ln, done, day in (("A", line, 80, d), ("A", other, 20, d - timedelta(days=1))):
         wf.post("/jobwork/logs", {"dc_line_id": ln, "qty_done": done, "employee_id": wf.emps[who]["id"], "work_date": str(day)},
                 wf.mgr, extra=key())
+    # d: 8-hour shift 08:00–16:30 (30 min break), stayed till 18:30 → 8 h + 2 h extra at the same rate
+    # d-1: 12-hour shift 06:00–18:00 (30 min break), worked it all → exactly the 12-hour pay
+    # d-2: 8-hour shift 09:00–17:30, left at 14:00 → 4.5 h by the hour
+    def at(day, h, m=0):
+        return datetime.combine(day, time(h, m), TZ)
+    days = ((d, at(d, 8), at(d, 16, 30), at(d, 8), at(d, 18, 30), 600),
+            (d - timedelta(days=1), at(d - timedelta(days=1), 6), at(d - timedelta(days=1), 18), at(d - timedelta(days=1), 6), at(d - timedelta(days=1), 18), 690),
+            (d - timedelta(days=2), at(d - timedelta(days=2), 9), at(d - timedelta(days=2), 17, 30), at(d - timedelta(days=2), 9), at(d - timedelta(days=2), 14), 270))
     with SessionLocal() as db:
-        for day in (d, d - timedelta(days=1)):
-            cin = datetime.combine(day, time(8), TZ)
-            db.add(AttendanceRecord(employee_id=wf.emps["A"]["id"], work_date=day, check_in_at=cin, check_out_at=cin + timedelta(hours=10, minutes=30),
-                                    break_minutes=30, worked_minutes=600, status=AttendanceStatus.PRESENT, source=AttendanceSource.SUPERVISOR))
+        for day, s0, s1, cin, cout, worked in days:
+            db.add(AttendanceRecord(employee_id=wf.emps["A"]["id"], work_date=day, scheduled_start=s0, scheduled_end=s1, check_in_at=cin,
+                                    check_out_at=cout, break_minutes=30, worked_minutes=worked, status=AttendanceStatus.PRESENT,
+                                    source=AttendanceSource.SUPERVISOR))
         db.commit()
 
     assert wf.c.get(f"{API}/workforce/wages", headers=wf.mgr).status_code == 403, "pay needs workforce.payroll"
-    rep = wf.get("/workforce/wages", wf.hr, date_from=str(d - timedelta(days=1)), date_to=str(d), department_id=wf.prod)
+    rep = wf.get("/workforce/wages", wf.hr, date_from=str(d - timedelta(days=2)), date_to=str(d), department_id=wf.prod)
     a = next(r for r in rep["rows"] if r["employee"]["id"] == wf.emps["A"]["id"])
-    # 10 h a day: 9 h regular at ₹100, 1 h overtime at 2× (₹200); two days.
-    assert (a["worked_minutes"], a["regular_minutes"], a["overtime_minutes"]) == (1200, 1080, 120)
-    assert (Decimal(a["regular_pay"]), Decimal(a["overtime_pay"]), Decimal(a["total_pay"])) == (Decimal("1800"), Decimal("400"), Decimal("2200"))
+    assert Decimal(a["daily_wage"]) == 500 and Decimal(a["shift_pay_12h"]) == 700
+    assert (a["worked_minutes"], a["regular_minutes"], a["overtime_minutes"]) == (1560, 1440, 120)
+    # ₹500 + ₹125 extra (2 h × ₹62.50, no premium) + ₹700 + ₹281.25 (4.5 h × ₹62.50)
+    assert (Decimal(a["regular_pay"]), Decimal(a["overtime_pay"]), Decimal(a["total_pay"])) == (Decimal("1481.25"), Decimal("125"), Decimal("1606.25"))
     # Efficiency counts only the day where every job had a target: 80 jobs at 10/h = 8 h earned in 10 h worked.
     assert (a["efficiency_pct"], a["measured_days"], a["unmeasured_job_days"], a["jobs_done"]) == (80, 1, 1, 100)
     b = next(r for r in rep["rows"] if r["employee"]["id"] == wf.emps["B"]["id"])
     # No daily wage: the hourly rate set on the employee is used; nothing logged, so no efficiency.
     assert b["daily_wage"] is None and Decimal(b["hourly_rate"]) == Decimal("200") and b["efficiency_pct"] is None
 
-    det = wf.get(f"/workforce/wages/{wf.emps['A']['id']}", wf.hr, date_from=str(d - timedelta(days=1)), date_to=str(d))
-    day = next(x for x in det["days"] if x["date"] == str(d))
+    det = wf.get(f"/workforce/wages/{wf.emps['A']['id']}", wf.hr, date_from=str(d - timedelta(days=2)), date_to=str(d))
+    by = {x["date"]: x for x in det["days"]}
+    day = by[str(d)]
     assert day["efficiency_pct"] == 80 and day["check_in"] == "08:00" and day["jobs"][0]["dc_number"] == "W-1"
-    assert next(x for x in det["days"] if x["date"] != str(d))["not_measured_reason"] == "Some jobs have no target"
+    assert day["shifts"] == [{"label": "8 h", "scheduled_minutes": 480, "hourly_rate": "62.50"}] and Decimal(day["total_pay"]) == 625
+    long_day = by[str(d - timedelta(days=1))]
+    assert long_day["not_measured_reason"] == "Some jobs have no target"
+    assert long_day["shifts"][0]["label"] == "12 h" and Decimal(long_day["total_pay"]) == 700
+    short = by[str(d - timedelta(days=2))]
+    assert (short["worked_minutes"], Decimal(short["total_pay"]), short["overtime_minutes"]) == (270, Decimal("281.25"), 0)
 
 
 def test_product_default_target_goes_onto_new_dcs(wf: Factory):
